@@ -8,6 +8,7 @@ import SkillExperienceScreen from './components/SkillExperienceScreen';
 import ConectaSkillScreen from './components/ConectaSkillScreen';
 import HablaClaroSkillScreen from './components/HablaClaroSkillScreen';
 import ElogiaSkillScreen from './components/ElogiaSkillScreen';
+import MotivaSkillScreen from './components/MotivaSkillScreen';
 import PlanScreen from './components/PlanScreen';
 import ProgressScreen from './components/ProgressScreen';
 import RegisterPracticeScreen from './components/RegisterPracticeScreen';
@@ -102,6 +103,23 @@ export default function App() {
       if (selectedSkill.id === 'elogia') {
         return (
           <ElogiaSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Si es "Motiva", usamos la experiencia especializada de alta fidelidad
+      if (selectedSkill.id === 'motiva') {
+        return (
+          <MotivaSkillScreen
             onBack={() => setSelectedSkill(null)}
             onComplete={() => {
               setSelectedSkill(null);

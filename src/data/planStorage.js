@@ -440,6 +440,99 @@ export const evaluateGenericPremierPractice = (skillId, answers) => {
   };
 };
 
+// Matriz clínica de evaluación para Habilidad Motiva (7 escenarios clínicos según documento maestro)
+export const evaluateMotivaPractice = (answers) => {
+  const pudo = answers.pudoProponerPaso || answers.pudoPracticar || answers.pudoJugar;
+  const acompano = answers.acompanoSinResolver || answers.acompanoSinDirigir || answers.acompano || 'si';
+  const reconocio = answers.reconocioEsfuerzo || answers.reconocio || 'si';
+  const dificultad = answers.dificultad || 'no_fue_dificil';
+
+  // Escenario 7: Respondió «Hoy no» a la primera pregunta
+  if (pudo === 'hoy_no' || pudo === 'no') {
+    return {
+      type: 'hoy_no',
+      title: 'Hoy no pudiste realizar la práctica',
+      message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
+      bien: 'Reconociste con honestidad que hoy no fue el momento propicio.',
+      recomendacion: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
+      reto: 'Reprogramar práctica.',
+      status: 'Reprogramada'
+    };
+  }
+
+  // Detectar dificultades reportadas
+  const diffDefinir = dificultad === 'definir_paso';
+  const diffAcompanar = acompano === 'me_costo' || dificultad === 'hacerlo_por_el';
+  const diffReconocer = reconocio === 'no' || dificultad === 'reconocer_avances';
+  const diffMomento = dificultad === 'encontrar_momento' || dificultad === 'tiempo';
+
+  const diffCount = (diffDefinir ? 1 : 0) + (diffAcompanar ? 1 : 0) + (diffReconocer ? 1 : 0) + (diffMomento ? 1 : 0);
+
+  // Escenario 6: Reportó dificultades en varias estrategias (priorizar primer paso sencillo)
+  if (diffCount > 1 || (acompano === 'me_costo' && reconocio === 'no')) {
+    return {
+      type: 'varias_dificultades',
+      bien: 'Encontraste una oportunidad para practicar con tu hijo y reconocer qué necesitas fortalecer.',
+      recomendacion: 'Comienza por una sola estrategia: propón un primer paso sencillo y acompáñalo mientras lo intenta.',
+      reto: 'Practica durante dos minutos una actividad fácil, permitiendo que tu hijo participe con tu apoyo.',
+      status: 'Realizada'
+    };
+  }
+
+  // Escenario 2: Realizó la práctica, pero le costó definir un primer paso sencillo
+  if (diffDefinir) {
+    return {
+      type: 'costo_definir_paso',
+      bien: 'Encontraste un momento para practicar con tu hijo.',
+      recomendacion: 'Antes de comenzar, piensa en una sola acción que tu hijo pueda realizar con relativa facilidad. No necesitas enseñarle toda la actividad al mismo tiempo.',
+      reto: 'Elige una actividad y propón únicamente el primer paso durante dos minutos.',
+      status: 'Realizada'
+    };
+  }
+
+  // Escenario 3: Propuso un primer paso, pero le costó acompañarlo sin terminar haciendo la actividad por él
+  if (diffAcompanar) {
+    return {
+      type: 'costo_acompanar',
+      bien: 'Le ofreciste a tu hijo una manera sencilla de empezar.',
+      recomendacion: 'Cuando encuentres una dificultad, ayúdalo solamente en la parte que necesita y permite que continúe participando.',
+      reto: 'Practica acompañarlo en un paso pequeño sin hacerlo completamente por él.',
+      status: 'Realizada'
+    };
+  }
+
+  // Escenario 4: Acompañó la actividad, pero le costó reconocer los intentos o avances del niño
+  if (diffReconocer) {
+    return {
+      type: 'costo_reconocer',
+      bien: 'Compartiste un momento de práctica y acompañaste a tu hijo.',
+      recomendacion: 'Presta atención a los pequeños avances y reconócelos en el momento en que ocurran, aunque todavía no haya terminado.',
+      reto: 'Durante la siguiente práctica, identifica y reconoce al menos un avance concreto de tu hijo.',
+      status: 'Realizada'
+    };
+  }
+
+  // Escenario 5: Realizó la práctica, pero le costó encontrar un momento adecuado
+  if (diffMomento) {
+    return {
+      type: 'costo_momento',
+      bien: 'Lograste dedicar un momento a practicar con tu hijo.',
+      recomendacion: 'Busca una actividad que ya forme parte de su rutina, como recoger juguetes o vestirse. No necesitas disponer de mucho tiempo adicional.',
+      reto: 'Elige una actividad cotidiana y dedica dos minutos a practicar un paso pequeño.',
+      status: 'Realizada'
+    };
+  }
+
+  // Escenario 1: Propuso un primer paso pequeño, acompañó al niño sin hacer la actividad por él y reconoció sus avances. No reporta dificultades.
+  return {
+    type: 'perfect',
+    bien: 'Propusiste un paso pequeño, acompañaste a tu hijo y reconociste sus avances.',
+    recomendacion: 'Continúa ofreciéndole actividades con pasos sencillos y oportunidades para practicar.',
+    reto: 'Elige otra actividad cotidiana y ayúdalo a realizar un nuevo paso por sí mismo, con el apoyo que necesite.',
+    status: 'Realizada'
+  };
+};
+
 // Dispatcher de evaluación por habilidad
 export const evaluatePractice = (skillId, answers) => {
   if (skillId === 'habla_claro') {
@@ -447,6 +540,9 @@ export const evaluatePractice = (skillId, answers) => {
   }
   if (skillId === 'conecta') {
     return evaluateConectaPractice(answers);
+  }
+  if (skillId === 'motiva') {
+    return evaluateMotivaPractice(answers);
   }
   return evaluateGenericPremierPractice(skillId, answers);
 };

@@ -25,15 +25,18 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
   const currentSkill = getSkillById(skillId);
   const isHablaClaro = skillId === 'habla_claro';
   const isConecta = skillId === 'conecta';
+  const isMotiva = skillId === 'motiva';
 
   // Practice info from saved plan
   const savedHabits = getSavedPlanHabits();
   const currentHabit = savedHabits.find(h => h.skillId === skillId) || {
-    title: currentSkill?.pruebaloHoy?.title || (isHablaClaro ? '3 Instrucciones Claras' : '5 minutos juntos'),
-    duration: '5 minutos',
+    title: currentSkill?.pruebaloHoy?.title || (isHablaClaro ? '3 Instrucciones Claras' : isMotiva ? 'Motiva con un paso pequeño' : '5 minutos juntos'),
+    duration: isMotiva ? '2 minutos' : '5 minutos',
     timeOfDay: 'Tarde',
     description: currentSkill?.pruebaloHoy?.description || (isHablaClaro 
       ? 'Acércate a su altura, da una sola instrucción por vez y di exactamente la acción concreta.'
+      : isMotiva
+      ? 'Elige una actividad sencilla. Propón un primer paso, acompáñalo sin resolverla por él y reconoce su esfuerzo.'
       : 'Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.')
   };
 
@@ -51,6 +54,12 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
   const [tonoCalmo, setTonoCalmo] = useState('firme_calmo'); // 'firme_calmo' | 'neutro' | 'eleve_voz'
   const [dificultadHabla, setDificultadHabla] = useState('ninguna'); // 'ninguna' | 'ignoro' | 'grite_lejos' | 'esperar_pausa' | 'cadenas'
 
+  // Form states - Motiva
+  const [ninoRespuesta, setNinoRespuesta] = useState('se_involucro'); // 'se_involucro' | 'con_apoyo' | 'no_se_involucro'
+  const [acompanoSinHacer, setAcompanoSinHacer] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
+  const [reconocioAvance, setReconocioAvance] = useState('si'); // 'si' | 'a_veces' | 'no'
+  const [dificultadMotiva, setDificultadMotiva] = useState('no_fue_dificil'); // 'definir_paso' | 'mantener_atencion' | 'encontrar_momento' | 'no_fue_dificil'
+
   // Result state
   const [evaluationResult, setEvaluationResult] = useState(null);
 
@@ -61,6 +70,14 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       unaSolaCosa,
       tonoCalmo,
       dificultad: dificultadHabla,
+      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+    } : isMotiva ? {
+      pudoProponerPaso: pudoJugar,
+      pudoPracticar: pudoJugar,
+      ninoRespuesta,
+      acompanoSinResolver: acompanoSinHacer,
+      reconocioEsfuerzo: reconocioAvance,
+      dificultad: dificultadMotiva,
       comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
     } : {
       pudoJugar,
@@ -76,9 +93,9 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     // Save to logs
     savePracticeLog({
       skillId,
-      skillTitle: currentSkill?.title || (isHablaClaro ? 'Habla claro' : 'Conecta y juega'),
+      skillTitle: currentSkill?.title || (isHablaClaro ? 'Habla claro' : isMotiva ? 'Motiva' : 'Conecta y juega'),
       habitTitle: currentHabit.title,
-      duration: currentHabit.duration || '5 minutos',
+      duration: currentHabit.duration || (isMotiva ? '2 minutos' : '5 minutos'),
       timeOfDay: currentHabit.timeOfDay || 'Tarde',
       answers,
       evaluation: result,
@@ -117,11 +134,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
           <div className="bg-gradient-to-b from-[#E8F8F7] to-white rounded-3xl p-4 border border-[#C8EEEC] flex items-center gap-3">
             <div className="w-28 h-28 flex-shrink-0">
               <img 
-                src={isHablaClaro ? "/habla_claro/illustration_listo.png" : "/conecta/illustration_buentrabajo.png"} 
-                alt="Padre e hijo" 
+                src={isMotiva ? "/motiva/illustration_listo.png" : isHablaClaro ? "/habla_claro/illustration_listo.png" : "/conecta/illustration_buentrabajo.png"} 
+                alt="Celebración" 
                 className="w-full h-full object-contain"
                 onError={(e) => {
-                  e.target.src = isHablaClaro ? '/habla_claro/illustration_mision.png' : '/conecta/illustration_listo.png';
+                  e.target.src = isMotiva ? '/motiva/illustration_mision.png' : isHablaClaro ? '/habla_claro/illustration_mision.png' : '/conecta/illustration_listo.png';
                 }}
               />
             </div>
@@ -130,7 +147,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                 ¡Buen trabajo!
               </span>
               <p className="text-xs sm:text-sm font-medium text-slate-700 mt-1 leading-snug">
-                {isHablaClaro ? 'Practicaste dar instrucciones claras y efectivas.' : 'Compartiste un momento de juego con tu hijo.'}
+                {isMotiva ? 'Propusiste un paso pequeño y reconociste el esfuerzo de tu hijo.' : isHablaClaro ? 'Practicaste dar instrucciones claras y efectivas.' : 'Compartiste un momento de juego con tu hijo.'}
               </p>
             </div>
           </div>
@@ -296,11 +313,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
         {/* Pregunta 1 */}
         <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5">
           <div className="flex items-center gap-2">
-            <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
+            <span className="w-6 h-6 rounded-full bg-[#008980] text-white text-xs font-black flex items-center justify-center">
               1
             </span>
             <h3 className="text-sm font-extrabold text-[#0F2942]">
-              {isHablaClaro ? '¿Pudiste dar instrucciones claras hoy?' : '¿Pudiste compartir un momento de juego?'}
+              {isMotiva ? '¿Pudiste proponer un primer paso?' : isHablaClaro ? '¿Pudiste dar instrucciones claras hoy?' : '¿Pudiste compartir un momento de juego?'}
             </h3>
           </div>
 
@@ -309,20 +326,20 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
               onClick={() => setPudoJugar('si')}
               className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                 pudoJugar === 'si'
-                  ? 'bg-[#EBF8F7] border-[#00A896] shadow-xs'
+                  ? 'bg-[#EBF7F5] border-[#008980] shadow-xs'
                   : 'bg-white border-slate-200 hover:border-slate-300'
               }`}
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-black text-[#0F2942]">Sí</span>
                 <div className={`w-4 h-4 rounded-full flex items-center justify-center ${
-                  pudoJugar === 'si' ? 'bg-[#00A896] text-white' : 'border border-slate-300'
+                  pudoJugar === 'si' ? 'bg-[#008980] text-white' : 'border border-slate-300'
                 }`}>
                   {pudoJugar === 'si' && <Check className="w-3 h-3" strokeWidth={3} />}
                 </div>
               </div>
               <span className="text-[11px] font-medium text-slate-600">
-                {isHablaClaro ? 'Di instrucciones claras y concretas.' : 'Compartí un momento de juego con mi hijo.'}
+                {isMotiva ? 'Propuse un primer paso pequeño.' : isHablaClaro ? 'Di instrucciones claras y concretas.' : 'Compartí un momento de juego con mi hijo.'}
               </span>
             </button>
 
@@ -502,6 +519,145 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                           }`}
                         >
                           <Icon className={`w-5 h-5 ${isSelected ? 'text-[#00A896]' : 'text-slate-400'}`} />
+                          <span className="text-[10px] font-black text-[#0F2942] leading-tight">{item.title}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            ) : isMotiva ? (
+              <>
+                {/* Pregunta 2 (Motiva): ¿Cómo respondió tu hijo ante la propuesta? */}
+                <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#008980] text-white text-xs font-black flex items-center justify-center">
+                      2
+                    </span>
+                    <h3 className="text-sm font-extrabold text-[#0F2942]">
+                      ¿Cómo respondió tu hijo ante la propuesta?
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 mt-1">
+                    {[
+                      { id: 'se_involucro', title: 'Se involucró', desc: 'Participó con buena disposición.' },
+                      { id: 'con_apoyo', title: 'Con apoyo', desc: 'Necesitó guía y tiempo.' },
+                      { id: 'no_se_involucro', title: 'No se involucró', desc: 'Mostró resistencia inicial.' }
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => setNinoRespuesta(item.id)}
+                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                          ninoRespuesta === item.id
+                            ? 'bg-[#EBF7F5] border-[#008980] shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
+                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pregunta 3 (Motiva): ¿Pudiste acompañarlo sin hacerlo por él? */}
+                <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#008980] text-white text-xs font-black flex items-center justify-center">
+                      3
+                    </span>
+                    <h3 className="text-sm font-extrabold text-[#0F2942]">
+                      ¿Pudiste acompañarlo sin hacerlo por él?
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 mt-1">
+                    {[
+                      { id: 'si', title: 'Sí', desc: 'Le permití hacer su parte con calma.' },
+                      { id: 'a_veces', title: 'A veces', desc: 'En momentos quise resolverlo.' },
+                      { id: 'me_costo', title: 'Me costó', desc: 'Terminé haciendo la tarea por él.' }
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => setAcompanoSinHacer(item.id)}
+                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                          acompanoSinHacer === item.id
+                            ? 'bg-[#EBF7F5] border-[#008980] shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
+                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pregunta 4 (Motiva): ¿Reconociste su esfuerzo? */}
+                <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#008980] text-white text-xs font-black flex items-center justify-center">
+                      4
+                    </span>
+                    <h3 className="text-sm font-extrabold text-[#0F2942]">
+                      ¿Reconociste su esfuerzo?
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 mt-1">
+                    {[
+                      { id: 'si', title: 'Sí', desc: 'Valoré sus pequeños avances en caliente.' },
+                      { id: 'a_veces', title: 'A veces', desc: 'Solo al final de la actividad.' },
+                      { id: 'no', title: 'No', desc: 'Se me pasó reconocer el intento.' }
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        onClick={() => setReconocioAvance(item.id)}
+                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                          reconocioAvance === item.id
+                            ? 'bg-[#EBF7F5] border-[#008980] shadow-xs'
+                            : 'bg-white border-slate-200 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
+                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Pregunta 5 (Motiva): ¿Qué fue lo más difícil? */}
+                <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
+                  <div className="flex items-center gap-2">
+                    <span className="w-6 h-6 rounded-full bg-[#008980] text-white text-xs font-black flex items-center justify-center">
+                      5
+                    </span>
+                    <h3 className="text-sm font-extrabold text-[#0F2942]">
+                      ¿Qué fue lo más difícil?
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2 mt-1">
+                    {[
+                      { id: 'definir_paso', icon: CheckSquare, title: 'Definir paso', desc: 'Dividir la tarea.' },
+                      { id: 'mantener_atencion', icon: Hourglass, title: 'Atención', desc: 'Se distrajo.' },
+                      { id: 'encontrar_momento', icon: Clock, title: 'Momento', desc: 'Falta de tiempo.' },
+                      { id: 'no_fue_dificil', icon: Sparkles, title: 'No fue difícil', desc: 'Fluyó muy bien.' }
+                    ].map((item) => {
+                      const Icon = item.icon;
+                      const isSelected = dificultadMotiva === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => setDificultadMotiva(item.id)}
+                          className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
+                            isSelected 
+                              ? 'bg-[#EBF7F5] border-[#008980] shadow-xs' 
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <Icon className={`w-5 h-5 ${isSelected ? 'text-[#008980]' : 'text-slate-400'}`} />
                           <span className="text-[10px] font-black text-[#0F2942] leading-tight">{item.title}</span>
                         </button>
                       );

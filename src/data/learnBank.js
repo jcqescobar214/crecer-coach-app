@@ -864,242 +864,252 @@ export const learnSkills = [
   "id": "motiva",
   "number": 4,
   "title": "Motiva",
-  "subtitle": "Reforzadores sociales y privilegios",
-  "tagline": "Ayúdalo a querer repetir lo que hace bien.",
-  "emoji": "🎯",
-  "badge": "Habilidad 4 de 10",
-  "color": "#F97316",
-  "bgSoft": "bg-orange-50",
-  "borderSoft": "border-orange-200",
+  "subtitle": "Iniciativa, autonomía y esfuerzo",
+  "tagline": "Enseña nuevas conductas mediante pequeños pasos y experiencias positivas.",
+  "emoji": "⭐",
+  "badge": "Habilidad 3 de 9",
+  "color": "#008980",
+  "bgSoft": "bg-teal-50",
+  "borderSoft": "border-teal-200",
   "category": "limits",
   "isPremier": true,
-  "whyImportant": "Los sobornos materiales (\"te compro un juguete si no lloras\") pierden efecto y enseñan manipulación. Los privilegios de tiempo compartido y juegos juntos despiertan cooperación genuina y alegría.",
+  "whyImportant": "Motiva te ayuda a enseñar nuevas conductas a tu hijo mediante pequeños pasos y experiencias positivas. Aprenderás a reconocer sus avances y animarlo a seguir practicando, sin presionarlo.",
+  "introImage": "/motiva/illustration_intro.png",
   "miraQuePasa": {
     "tag": "1. Mira qué pasa",
-    "subtitle": "Observa esta situación cotidiana. Fíjate en cómo los sobornos materiales desgastan la relación a largo plazo.",
-    "dialogue": "“Si haces la tarea sin quejarte, te compro un juguete el sábado en el centro comercial.”",
-    "didYouKnow": "Los niños pequeños valoran más 10 minutos de juego exclusivo con mamá o papá que un juguete nuevo comprado con prisa."
+    "subtitle": "Mira lo que pasa en esta situación.",
+    "image": "/motiva/illustration_mira.png",
+    "dialogue": "“¡Vamos, hazlo rápido y bien!”",
+    "didYouKnow": "A veces, cuando queremos motivar a nuestros hijos, les decimos que se apresuren o que lo hagan de una sola vez. Sin darnos cuenta, esto puede hacer que se sientan más frustrados y pierdan las ganas de intentarlo."
   },
   "elige": {
     "tag": "2. Elige",
-    "prompt": "¿Cuál motivador es más saludable y duradero para un niño pequeño?",
+    "prompt": "En esta situación, ¿qué puede hacer el adulto para motivar a su hijo?",
+    "image": "/motiva/illustration_elige.png",
     "options": [
       {
         "id": "a",
         "label": "A",
-        "text": "Comprarle un dulce o juguete cada vez que coopera.",
-        "isCorrect": false,
-        "feedbackTitle": "¡Probemos otra forma!",
-        "feedback": "Crea dependencia material externa y pierde su valor muy rápidamente."
+        "text": "Proponerle un primer paso pequeño, por ejemplo: “¿Quieres empezar con dos bloques?”.",
+        "thumb": "/motiva/thumb_opt_a.png",
+        "isCorrect": true,
+        "feedbackTitle": "¡Muy bien!",
+        "feedback": "Proponer un primer paso pequeño le ayuda a iniciar, le da confianza y aumenta sus ganas de seguir intentando."
       },
       {
         "id": "b",
         "label": "B",
-        "text": "Tiempo especial juntos: elegir el cuento de la noche o 10 minutos de juego libre.",
-        "isCorrect": true,
-        "feedbackTitle": "¡Exacto!",
-        "feedback": "¡Excelente! Los privilegios de tiempo y atención fortalecen el vínculo afectivo y la motivación interna del niño."
+        "text": "Decirle: “Vamos, hazlo rápido y bien”.",
+        "thumb": "/motiva/thumb_opt_b.png",
+        "isCorrect": false,
+        "feedbackTitle": "Esta opción suele generar presión",
+        "feedback": "Esta opción suele generar presión, aumentar la frustración y disminuir sus ganas de intentarlo."
       },
       {
         "id": "c",
         "label": "C",
-        "text": "Darle el premio antes de que cumpla la conducta para que se calme.",
+        "text": "Hacer la torre por él para que no se frustre.",
+        "thumb": "/motiva/thumb_opt_c.png",
         "isCorrect": false,
-        "feedbackTitle": "¡Probemos otra forma!",
-        "feedback": "Refuerza la queja o el berrinche previo en lugar de incentivar el esfuerzo."
+        "feedbackTitle": "Esta opción no es la mejor",
+        "feedback": "Hacer la tarea por él le quita la oportunidad de practicar, aprender y sentirse capaz."
       }
     ]
   },
   "miraComoSeHace": {
     "tag": "3. Mira cómo se hace",
-    "subtitle": "Escucha dos ejemplos reales de cómo vincular una rutina cotidiana con un privilegio positivo compartido.",
+    "subtitle": "Así puedes motivar a tu hijo a empezar, practicar y seguir intentándolo.",
     "panels": [
       {
         "id": 1,
-        "text": "“Cuando los zapatos estén en su mueble, ponemos tu canción favorita para bailar juntos en la sala.”"
+        "title": "Propón un primer paso pequeño",
+        "image": "/motiva/demo_panel_1.png",
+        "text": "Divide la tarea en partes sencillas y alcanzables.",
+        "audioPhrase": "¿Quieres empezar poniendo solo dos bloques juntos?"
       },
       {
         "id": 2,
-        "text": "“¡Terminaste a tiempo tu tarea! Ahora tenemos 15 minutos extra para leer el cuento que tú elijas.”"
+        "title": "Acompáñalo sin presionarlo",
+        "image": "/motiva/demo_panel_2.png",
+        "text": "Ofrece la ayuda que necesita, con calma y tiempo.",
+        "audioPhrase": "Estoy aquí a tu lado. Tómate el tiempo que necesites para colocarlo."
+      },
+      {
+        "id": 3,
+        "title": "Reconoce su esfuerzo",
+        "image": "/motiva/demo_panel_3.png",
+        "text": "Valora sus intentos y avances, por pequeños que sean.",
+        "audioPhrase": "¡Excelente intento! Ya colocaste los dos primeros bloques tú solo."
       }
     ],
-    "coachMessage": "Aplica la regla de oro: \"Primero cooperamos con la tarea, luego disfrutamos el privilegio divertido juntos\"."
+    "coachMessage": "Acompañar con calma, dividir en pasos pequeños y valorar cada intento fortalece la confianza de tu hijo y sus ganas de cooperar."
   },
   "practica": {
     "tag": "4. Practica",
-    "subtitle": "Selecciona una rutina para practicar cómo formular un motivador positivo basado en tiempo compartido.",
+    "subtitle": "1. Elige una situación cotidiana. Selecciona la que más se parezca a lo que pasa en tu casa.",
     "activities": [
       {
-        "id": "pijama",
-        "name": "Hora de dormir",
-        "icon": "🌙",
-        "sceneDescription": "Le cuesta dejar el juego para ponerse el pijama e ir a la cama.",
-        "question": "¿Cómo aplicas el principio de motivación?",
+        "id": "empezar",
+        "name": "Le cuesta empezar",
+        "fullName": "Le cuesta empezar una actividad",
+        "icon": "/motiva/tab_empezar.png",
+        "sceneImage": "/motiva/practica_empezar.png",
+        "sceneDescription": "Tu hijo se siente abrumado al ver todo lo que debe hacer y no sabe por dónde comenzar.",
+        "question": "3. ¿Qué puede hacer el adulto?",
         "options": [
           {
             "id": "a",
-            "text": "“Cuando tengas el pijama puesto y los dientes limpios, leemos dos cuentos en la cama juntos.”",
-            "isCorrect": true,
-            "feedback": "¡Exacto! Pones la condición clara y ofreces un momento de cercanía como recompensa natural."
+            "text": "Decirle: “¡Vamos, hazlo ya!”.",
+            "isCorrect": false,
+            "feedback": "Apurarlo suele generar resistencia, frustración y bloqueos en vez de motivación."
           },
           {
             "id": "b",
-            "text": "“Ponte el pijama o mañana no vas al cumpleaños.”",
-            "isCorrect": false,
-            "feedback": "Usa una amenaza lejana en vez de un motivador inmediato y conectivo."
+            "text": "Proponer un primer paso pequeño, por ejemplo: “¿Te parece si empezamos solo con el dibujo?”.",
+            "isCorrect": true,
+            "feedback": "¡Muy bien! Dividir la actividad en un primer paso pequeño le ayuda a iniciar con más confianza y a mantener la motivación."
           },
           {
             "id": "c",
-            "text": "“Te dejo jugar media hora más si prometes dormirte rápido.”",
+            "text": "Insistir hasta que comience.",
             "isCorrect": false,
-            "feedback": "Cedes el límite antes del esfuerzo y enseñas que resistirse funciona."
+            "feedback": "La insistencia repetitiva desgasta la relación y puede aumentar el rechazo a la actividad."
           }
-        ]
+        ],
+        "reminder": "Dividir la actividad en un primer paso pequeño le ayuda a iniciar con más confianza y a mantener la motivación."
       },
       {
-        "id": "pantallas",
-        "name": "Apagar tele",
-        "icon": "📺",
-        "sceneDescription": "Es hora de apagar la pantalla y guardar la tablet.",
-        "question": "¿Qué privilegio de tiempo ayuda a la transición?",
+        "id": "demora",
+        "name": "Se demora mucho",
+        "fullName": "Se demora mucho en comenzar",
+        "icon": "/motiva/tab_demora.png",
+        "sceneImage": "/motiva/practica_demora.png",
+        "sceneDescription": "Da vueltas por la casa, revisa cosas y tarda mucho tiempo en dar el primer paso para prepararse.",
+        "question": "3. ¿Qué puede hacer el adulto?",
         "options": [
           {
             "id": "a",
-            "text": "“Apenas apagues la tele, elegimos el juego de mesa para jugar en la alfombra.”",
-            "isCorrect": true,
-            "feedback": "¡Muy bien! Sustituyes la pantalla por una actividad relacional aún más atractiva."
+            "text": "Apurarlo y decirle: “¡Vamos, que se hace tarde!”.",
+            "isCorrect": false,
+            "feedback": "Apurarlo genera ansiedad y suele ralentizar aún más la respuesta del niño por bloqueo."
           },
           {
             "id": "b",
-            "text": "“¡Si no apagas ya te decomiso la tablet una semana!”",
-            "isCorrect": false,
-            "feedback": "Genera confrontación reactiva y resistencia emocional."
+            "text": "Anticipar el tiempo y acordar pequeños pasos con apoyo visual (reloj, alarma o rutina).",
+            "isCorrect": true,
+            "feedback": "¡Excelente! Anticipar el tiempo y usar apoyos visuales le ayuda a organizarse y comenzar con más calma."
           },
           {
             "id": "c",
-            "text": "“Déjame ver qué te compro si la apagas ahora.”",
+            "text": "Quitarle la actividad para que no se estrese.",
             "isCorrect": false,
-            "feedback": "Soborno innecesario que crea dependencia económica."
+            "feedback": "Hacer las cosas por él le quita la oportunidad de desarrollar hábitos de autonomía y perseverancia."
           }
-        ]
+        ],
+        "reminder": "Anticipar el tiempo y usar apoyos visuales (como un reloj, alarma o rutina) le ayuda a organizarse y comenzar con más calma."
       },
       {
-        "id": "almuerzo",
-        "name": "Almuerzo",
-        "icon": "🍽️",
-        "sceneDescription": "Es hora de terminar el plato de verduras antes del postre.",
-        "question": "¿Cómo formulas la regla motivante?",
+        "id": "distrae",
+        "name": "Se distrae",
+        "fullName": "Se distrae y no termina",
+        "icon": "/motiva/tab_distrae.png",
+        "sceneImage": "/motiva/practica_distrae.png",
+        "sceneDescription": "Inicia la tarea pero al poco tiempo mira a otro lado, sueña despierto o se dispersa con estímulos alrededor.",
+        "question": "3. ¿Qué puede hacer el adulto?",
         "options": [
           {
             "id": "a",
-            "text": "“Cuando termines tu porción de verduras, elegimos juntos la fruta dulce para el postre.”",
-            "isCorrect": true,
-            "feedback": "¡Perfecto! Secuencia lógica: primero el esfuerzo alimenticio, luego la recompensa saludable."
+            "text": "Decirle: “Concéntrate, por favor”.",
+            "isCorrect": false,
+            "feedback": "Una orden abstracta no le da herramientas concretas para enfocar su atención."
           },
           {
             "id": "b",
-            "text": "“Cómete eso porque hay niños que no tienen nada.”",
-            "isCorrect": false,
-            "feedback": "Genera culpa pero no motivación para comer."
-          },
-          {
-            "id": "c",
-            "text": "“Toma la tableta mientras comes para que no llores.”",
-            "isCorrect": false,
-            "feedback": "Desconecta al niño de sus señales de saciedad y de la mesa familiar."
-          }
-        ]
-      },
-      {
-        "id": "bano",
-        "name": "El baño",
-        "icon": "🛁",
-        "sceneDescription": "Se niega a entrar a la tina para bañarse.",
-        "question": "¿Cómo conviertes el baño en una meta divertida?",
-        "options": [
-          {
-            "id": "a",
-            "text": "“¡Hoy tenemos barquitos de espuma en el agua! En cuanto entres, hacemos carreras de burbujas.”",
+            "text": "Ayudarle a reducir distracciones y dividir la tarea en pasos, con pequeños descansos.",
             "isCorrect": true,
-            "feedback": "¡Eso es! El juego dentro del agua hace que la rutina sea deseable por sí misma."
-          },
-          {
-            "id": "b",
-            "text": "“¡Al agua ya porque estás sucio y hueles feo!”",
-            "isCorrect": false,
-            "feedback": "Descalifica al niño y asocia el aseo con vergüenza."
+            "feedback": "¡Eso es! Ayudar a crear un ambiente con menos distracciones y trabajar por pasos le permite mantener la atención y completar la actividad."
           },
           {
             "id": "c",
-            "text": "“Bueno, no te bañes hoy si vas a hacer escándalo.”",
+            "text": "Recordarle que debe terminarla sin interrupciones.",
             "isCorrect": false,
-            "feedback": "Rompe la consistencia del hábito por evitar la rabieta."
+            "feedback": "Exigir concentración prolongada agota rápidamente la energía atencional del niño."
           }
-        ]
+        ],
+        "reminder": "Ayudar a crear un ambiente con menos distracciones y trabajar por pasos le permite mantener la atención y completar la actividad."
       }
-    ],
-    "reminder": "El mejor motivador no se compra: se comparte a través de la presencia, el juego y la atención del adulto."
+    ]
   },
   "puedesDecirOHacer": {
     "tag": "5. Puedes decir o hacer",
-    "subtitle": "Para incentivar conductas positivas con motivación respetuosa y duradera:",
+    "subtitle": "Aquí tienes ideas de frases y acciones que puedes usar en casa según la situación:",
+    "bannerImage": "/motiva/illustration_puedes_banner.png",
     "cards": [
       {
-        "id": "primero_luego",
-        "title": "Primero X, luego Y",
-        "desc": "Establece claramente: \"Primero recogemos, luego leemos juntos\"."
+        "id": "hazlo_pequeno",
+        "title": "Hazlo pequeño",
+        "desc": "Divide la tarea en pasos sencillos y alcanzables.",
+        "image": "/motiva/card_hazlo_pequeno.png"
       },
       {
-        "id": "tiempo_compartido",
-        "title": "Privilegios de tiempo",
-        "desc": "Ofrece cosquillas, bailes, paseos en bici o juegos de mesa."
+        "id": "acompana_calma",
+        "title": "Acompaña con calma",
+        "desc": "Ofrece la ayuda que necesita, con calma y tiempo.",
+        "image": "/motiva/card_acompana.png"
       },
       {
-        "id": "cumple_promesa",
-        "title": "Cumple siempre",
-        "desc": "Si prometiste 10 minutos de juego, cúmplelos sin falta."
+        "id": "anticipa_tiempo",
+        "title": "Anticipa el tiempo",
+        "desc": "Usa un reloj, alarma o recordatorio visual.",
+        "image": "/motiva/card_anticipa.png"
       },
       {
-        "id": "celebra_juntos",
-        "title": "Reconoce el logro",
-        "desc": "Resalta que ambos ganaron tiempo agradable gracias a su cooperación."
+        "id": "reconoce_avances",
+        "title": "Reconoce sus avances",
+        "desc": "Valora sus intentos y progresos, por pequeños que sean.",
+        "image": "/motiva/card_reconoce_avances.png"
       }
     ],
-    "reminder": "La motivación conectada enseña que cooperar beneficia a toda la familia."
+    "reminder": "Ofrecer apoyos concretos y reforzar cada avance mantiene encendida la motivación de tu hijo."
   },
   "evita": {
     "tag": "6. Evita",
-    "subtitle": "Trampas comunes que debilitan la motivación sana:",
+    "subtitle": "Estas son algunas acciones que es mejor evitar porque pueden aumentar la frustración o dificultar la actividad:",
     "cards": [
       {
-        "id": "sobornos_crisis",
-        "title": "Sobornos en crisis",
-        "desc": "Nunca ofrezcas premios en medio de un berrinche o queja."
+        "id": "muchas_instrucciones",
+        "title": "Dar muchas instrucciones",
+        "desc": "Pedir varias cosas a la vez confunde al niño y lo paraliza.",
+        "image": "/motiva/card_muchas_instrucciones.png"
       },
       {
-        "id": "premios_materiales",
-        "title": "Regalos y compras",
-        "desc": "Evita comprar juguetes como condición diaria para colaborar."
+        "id": "presionar_apurar",
+        "title": "Presionar o apurar",
+        "desc": "Decir “¡hazlo rápido ya!” eleva la ansiedad y bloquea la iniciativa.",
+        "image": "/motiva/card_presionar_apurar.png"
       },
       {
-        "id": "premio_anticipado",
-        "title": "Entregar antes",
-        "desc": "No des el beneficio antes de que se inicie la acción acordada."
+        "id": "hacerlo_por_el",
+        "title": "Hacerlo por él",
+        "desc": "Resolverle la tarea anula su sensación de autoeficacia y aprendizaje.",
+        "image": "/motiva/card_hacerlo_por_el.png"
       },
       {
-        "id": "promesas_falsas",
-        "title": "Promesas que no cumples",
-        "desc": "No ofrezcas salidas gigantes si no tienes tiempo de realizarlas."
+        "id": "criticas",
+        "title": "Usar críticas",
+        "desc": "Reprochar errores o distracciones apaga las ganas de intentarlo.",
+        "image": "/motiva/card_criticas.png"
       }
     ],
-    "reminder": "Si el niño aprende que la recompensa llega sin esfuerzo, la motivación desaparece."
+    "reminder": "Evitar la presión, la crítica y la sobrecarga le ayuda a mantener la motivación y a intentarlo nuevamente."
   },
   "pruebaloHoy": {
     "tag": "7. Pruébalo hoy",
     "badge": "Tu misión",
-    "title": "Primero Cooperamos, Luego Jugamos",
-    "description": "Vincula una rutina difícil hoy con un privilegio divertido de tiempo compartido y cúmplelo apenas cumpla la acción.",
-    "habitKey": "motiva_tiempo_compartido",
+    "title": "Motiva con un paso pequeño",
+    "description": "Elige una actividad sencilla. Propón un primer paso, acompáñalo sin resolverla por él y reconoce su esfuerzo.",
+    "image": "/motiva/illustration_mision.png",
+    "habitKey": "motiva_paso_pequeno",
     "durations": [
       {
         "id": "2min",
@@ -1134,7 +1144,7 @@ export const learnSkills = [
         "icon": "calendar"
       }
     ],
-    "reminder": "Define el privilegio divertido antes de empezar, sé claro en el \"primero X, luego Y\" y disfruta el momento juntos."
+    "reminder": "Durante esta práctica, ofrece un paso pequeño, acompaña sin hacerlo por él y reconoce sus avances."
   }
 },
 
