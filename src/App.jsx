@@ -9,6 +9,12 @@ import ConectaSkillScreen from './components/ConectaSkillScreen';
 import HablaClaroSkillScreen from './components/HablaClaroSkillScreen';
 import ElogiaSkillScreen from './components/ElogiaSkillScreen';
 import MotivaSkillScreen from './components/MotivaSkillScreen';
+import DaEjemploSkillScreen from './components/DaEjemploSkillScreen';
+import PractiquenJuntosSkillScreen from './components/PractiquenJuntosSkillScreen';
+import AnticipateSkillScreen from './components/AnticipateSkillScreen';
+import PonLimitesSkillScreen from './components/PonLimitesSkillScreen';
+import EnsenaQueHacerSkillScreen from './components/EnsenaQueHacerSkillScreen';
+import SeConstanteSkillScreen from './components/SeConstanteSkillScreen';
 import PlanScreen from './components/PlanScreen';
 import ProgressScreen from './components/ProgressScreen';
 import RegisterPracticeScreen from './components/RegisterPracticeScreen';
@@ -65,7 +71,7 @@ export default function App() {
 
     // 3. Experiencia guiada de habilidad
     if (selectedSkill) {
-      // Si es "Conecta y juega", usamos la experiencia especializada de alta fidelidad
+      // Habilidad 1: Conecta y juega
       if (selectedSkill.id === 'conecta') {
         return (
           <ConectaSkillScreen
@@ -82,7 +88,7 @@ export default function App() {
         );
       }
 
-      // Si es "Habla claro", usamos la experiencia especializada de alta fidelidad
+      // Habilidad 2: Habla claro
       if (selectedSkill.id === 'habla_claro') {
         return (
           <HablaClaroSkillScreen
@@ -99,7 +105,7 @@ export default function App() {
         );
       }
 
-      // Si es "Elogia", usamos la experiencia especializada de alta fidelidad
+      // Habilidad 3: Elogia
       if (selectedSkill.id === 'elogia') {
         return (
           <ElogiaSkillScreen
@@ -116,10 +122,112 @@ export default function App() {
         );
       }
 
-      // Si es "Motiva", usamos la experiencia especializada de alta fidelidad
+      // Habilidad 4: Motiva
       if (selectedSkill.id === 'motiva') {
         return (
           <MotivaSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 5: Da ejemplo
+      if (selectedSkill.id === 'da_ejemplo') {
+        return (
+          <DaEjemploSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 6: Practiquen juntos
+      if (selectedSkill.id === 'practiquen_juntos') {
+        return (
+          <PractiquenJuntosSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 7: Anticípate
+      if (selectedSkill.id === 'anticipate') {
+        return (
+          <AnticipateSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 8: Pon límites
+      if (selectedSkill.id === 'pon_limites') {
+        return (
+          <PonLimitesSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 9: Enseña qué hacer
+      if (selectedSkill.id === 'ensena_que_hacer') {
+        return (
+          <EnsenaQueHacerSkillScreen
+            onBack={() => setSelectedSkill(null)}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 10: Sé constante
+      if (selectedSkill.id === 'se_constante') {
+        return (
+          <SeConstanteSkillScreen
             onBack={() => setSelectedSkill(null)}
             onComplete={() => {
               setSelectedSkill(null);

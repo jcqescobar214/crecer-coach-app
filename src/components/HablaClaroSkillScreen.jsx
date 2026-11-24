@@ -10,14 +10,14 @@ import {
   Sun, 
   Sunset, 
   Moon, 
-  Play, 
   CheckCircle2, 
   Sparkles,
-  Award
+  Award,
+  X
 } from 'lucide-react';
 import { savePlanHabit, recordLearningStep } from '../data/planStorage';
 
-// Dots pagination count for Habla claro
+// Total de pasos del recorrido
 const TOTAL_DOTS = 9;
 
 export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }) {
@@ -29,13 +29,10 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
   const [step2Selection, setStep2Selection] = useState(null); // 'a' | 'b' | 'c'
   const [step2FeedbackVisible, setStep2FeedbackVisible] = useState(false);
 
-  // --- Step 3 (Mira cómo se hace) audio / demo state ---
-  const [activeAudioPanel, setActiveAudioPanel] = useState(null);
-
   // --- Step 4 (Practica) state ---
-  const [activeActivity, setActiveActivity] = useState('juguetes'); // 'juguetes' | 'mesa' | 'calle' | 'voz'
-  const [step4Selections, setStep4Selections] = useState({}); // { [activityId]: optionId }
-  const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({}); // { [activityId]: boolean }
+  const [activeActivity, setActiveActivity] = useState('guardar_carro');
+  const [step4Selections, setStep4Selections] = useState({});
+  const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({});
 
   // --- Step 7 (Pruébalo hoy) state ---
   const [selectedDuration, setSelectedDuration] = useState('5min'); // '2min' | '5min'
@@ -78,7 +75,11 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
   const handleSelectStep4 = (optionId) => {
     setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
     setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    if (optionId === 'b') {
+    const isCorrect = (activeActivity === 'guardar_carro' && optionId === 'a') ||
+                      (activeActivity === 'correr_casa' && optionId === 'c') ||
+                      (activeActivity === 'guardar_zapatos' && optionId === 'a') ||
+                      (activeActivity === 'cepillarse' && optionId === 'b');
+    if (isCorrect) {
       recordLearningStep('habla_claro', `practica_${activeActivity}`, 'identificado');
     } else {
       recordLearningStep('habla_claro', `practica_${activeActivity}`, 'practicando');
@@ -93,12 +94,12 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
   // Step 7 confirmation handler
   const handleSaveMission = () => {
     const habitData = {
-      id: 'habla_claro_3_instrucciones',
-      habitKey: 'habla_claro_3_instrucciones',
+      id: 'habla_claro_mision_instruccion',
+      habitKey: 'habla_claro_mision_instruccion',
       skillId: 'habla_claro',
-      title: `${selectedDuration === '2min' ? '2' : '5'} min: 3 Instrucciones Claras`,
+      title: 'Da una instrucción clara',
       skillTitle: 'Habla claro',
-      description: 'Acércate a su altura, da una sola indicación por vez y di exactamente la acción concreta que esperas.',
+      description: 'Busca un momento cotidiano en el que necesites pedirle algo a tu hijo. Acércate, habla con calma y pide una sola acción concreta. Dale tiempo para responder y reconoce lo que haga bien.',
       duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
       durationMinutes: selectedDuration === '2min' ? 2 : 5,
       timeOfDay: selectedMoment === 'manana' ? 'Mañana' 
@@ -115,154 +116,140 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
 
   // Practice activities definitions for Step 4
   const activitiesData = {
-    juguetes: {
-      name: 'Juguetes',
-      icon: '🧸',
-      image: '/habla_claro/practica_juguetes.png',
-      question: '¿Cómo transformarías: “¡Ordena todo este reguero ahora!”?',
+    guardar_carro: {
+      name: 'Guardar un carro',
+      icon: '/habla_claro/tab_carro.png',
+      image: '/habla_claro/practica_carro.png',
+      sceneDescription: 'El niño juega con un carro rojo. La mamá está cerca.',
+      question: '¿Qué podrías decir?',
       options: [
-        { id: 'a', text: 'A. “¡No dejes nada tirado en el piso!”', isCorrect: false, feedback: 'Le dices lo que quieres evitar, pero no le das la acción que debe realizar ahora.' },
-        { id: 'b', text: 'B. “Pon los bloques dentro del baúl, por favor.”', isCorrect: true, feedback: '¡Exacto! Nombraste el objeto exacto, la acción física y el lugar con amabilidad.' },
-        { id: 'c', text: 'C. “¿Quieres ayudarme a recoger tus cosas?”', isCorrect: false, feedback: 'Formularlo como pregunta da la opción de decir "no" cuando es una indicación necesaria.' }
+        { id: 'a', text: 'A. Pon el carro rojo en la caja, por favor.', isCorrect: true, feedback: '¡Muy bien! Pediste una sola acción concreta; recuerda acercarte, hablar con calma y esperar.' },
+        { id: 'b', text: 'B. ¡Guarda todo de inmediato!', isCorrect: false, feedback: 'Pedir que guarde todo puede resultar demasiado amplio. Elige una acción concreta y posible.' },
+        { id: 'c', text: 'C. No dejes el carro ahí.', isCorrect: false, feedback: 'Decir lo que no debe hacer no indica qué hacer. Formula la petición en positivo.' }
       ]
     },
-    mesa: {
-      name: 'En la mesa',
-      icon: '🥣',
-      image: '/habla_claro/practica_mesa.png',
-      question: '¿Cómo transformarías: “¡Pórtate bien mientras comemos!”?',
+    correr_casa: {
+      name: 'Correr dentro de la casa',
+      icon: '/habla_claro/tab_correr.png',
+      image: '/habla_claro/practica_correr.png',
+      sceneDescription: 'El niño corre dentro de la casa. La mamá se acerca para hablarle.',
+      question: '¿Qué podrías decir?',
       options: [
-        { id: 'a', text: 'A. “¡Deja de moverte tanto en la silla!”', isCorrect: false, feedback: 'Prohibir no orienta su postura física. El niño necesita saber qué hacer con su cuerpo.' },
-        { id: 'b', text: 'B. “Siéntate derecho y toma la cuchara para la sopa.”', isCorrect: true, feedback: '¡Muy bien! Describiste dos acciones físicas concretas y alcanzables de inmediato.' },
-        { id: 'c', text: 'C. “Come bien como los niños grandes.”', isCorrect: false, feedback: 'Es una comparación abstracta que suele generar frustración en vez de cooperación.' }
+        { id: 'a', text: 'A. No corras por la casa.', isCorrect: false, feedback: 'La prohibición sola no explica la alternativa. Pide la conducta que quieres ver.' },
+        { id: 'b', text: 'B. ¡Pórtate bien ahora!', isCorrect: false, feedback: '«Pórtate bien» es impreciso; di exactamente qué debe hacer.' },
+        { id: 'c', text: 'C. Camina despacio a mi lado, por favor.', isCorrect: true, feedback: '¡Muy bien! Describiste la acción esperada de forma concreta y positiva.' }
       ]
     },
-    calle: {
-      name: 'En la calle',
-      icon: '🚶',
-      image: '/habla_claro/practica_calle.png',
-      question: '¿Cómo transformarías: “¡Ten mucho cuidado!” antes de cruzar?',
+    guardar_zapatos: {
+      name: 'Guardar zapatos',
+      icon: '/habla_claro/tab_zapatos.png',
+      image: '/habla_claro/practica_zapatos.png',
+      sceneDescription: 'El niño acaba de quitarse los zapatos.',
+      question: '¿Qué podrías decir?',
       options: [
-        { id: 'a', text: 'A. “¡No se te ocurra soltarte o correr!”', isCorrect: false, feedback: 'Enfoca la mente del niño en la palabra "correr" en vez de indicarle detenerse.' },
-        { id: 'b', text: 'B. “Detén tus pies en la línea y dame la mano para cruzar.”', isCorrect: true, feedback: '¡Eso es! Le diste una orden motora clara y precisa para garantizar su seguridad.' },
-        { id: 'c', text: 'C. “¿Estás listo para pasar la calle?”', isCorrect: false, feedback: 'La seguridad no es una sugerencia; requiere una indicación protectora y clara.' }
+        { id: 'a', text: 'A. Pon tus zapatos en el estante, por favor.', isCorrect: true, feedback: '¡Eso es! Una acción concreta, con palabras que puede comprender.' },
+        { id: 'b', text: 'B. Guarda los zapatos, acomoda la ropa y recoge tu cuarto.', isCorrect: false, feedback: 'Dar varias instrucciones juntas dificulta saber por dónde empezar. Pide una a la vez.' },
+        { id: 'c', text: 'C. Deja todo organizado.', isCorrect: false, feedback: '«Todo organizado» no señala una acción observable. Especifica qué debe hacer.' }
       ]
     },
-    voz: {
-      name: 'Voz suave',
-      icon: '🤫',
-      image: '/habla_claro/practica_voz.png',
-      question: '¿Cómo transformarías: “¡Deja de gritar de esa manera!”?',
+    cepillarse: {
+      name: 'Cepillarse',
+      icon: '/habla_claro/tab_cepillarse.png',
+      image: '/habla_claro/practica_cepillarse.png',
+      sceneDescription: 'El niño está en el baño, con el cepillo al alcance.',
+      question: '¿Qué podrías decir?',
       options: [
-        { id: 'a', text: 'A. “¡Que te calles y dejes la bulla te dije!”', isCorrect: false, feedback: 'Gritarle para que no grite modela justamente la conducta que deseas reducir.' },
-        { id: 'b', text: 'B. “Háblame con voz suave y bajita para poder escucharte.”', isCorrect: true, feedback: '¡Excelente! Sustituyes el grito por una conducta incompatible explicada con calma.' },
-        { id: 'c', text: 'C. “¿Por qué siempre tienes que gritar?”', isCorrect: false, feedback: 'Las preguntas acusatorias generan defensa, no autorregulación.' }
+        { id: 'a', text: 'A. ¡Apúrate, lávate, péinate y vístete!', isCorrect: false, feedback: 'Son demasiadas demandas en un solo momento. Selecciona el primer paso.' },
+        { id: 'b', text: 'B. Toma tu cepillo, por favor.', isCorrect: true, feedback: '¡Muy bien! Pediste un paso sencillo y concreto. Ahora dale tiempo para responder.' },
+        { id: 'c', text: 'C. No te demores más.', isCorrect: false, feedback: 'La frase comunica presión, pero no la acción concreta esperada.' }
       ]
     }
   };
 
-  // Synthesize audio sample for Step 3 panels
-  const playSampleAudio = (panelId, phrase) => {
-    setActiveAudioPanel(panelId);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(phrase);
-      utterance.lang = 'es-ES';
-      utterance.rate = 0.9;
-      utterance.onend = () => setActiveAudioPanel(null);
-      utterance.onerror = () => setActiveAudioPanel(null);
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setTimeout(() => setActiveAudioPanel(null), 2500);
-    }
-  };
-
-  // Render Top Header with 9-dot pagination
-  const renderHeader = () => {
-    const activeDotIndex = currentStep;
-
-    return (
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-2.5 flex flex-col items-center">
-        <div className="w-full flex items-center justify-between">
-          <button 
-            onClick={handlePrev}
-            className="w-10 h-10 rounded-full bg-amber-50 text-amber-700 hover:bg-amber-100 active:scale-95 flex items-center justify-center transition-all cursor-pointer shadow-xs"
-            aria-label="Volver"
-          >
-            <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
-          </button>
-
-          <div className="flex flex-col items-center text-center">
-            <span className="text-base font-black tracking-wider text-[#0F2942] uppercase">
-              CRECER
-            </span>
-            <span className="text-[11px] font-semibold text-slate-500">
-              Habilidad 2 de 10
-            </span>
-          </div>
-
-          <div className="w-10 h-10 flex items-center justify-center">
-            <span className="text-2xl">🗣️</span>
-          </div>
-        </div>
-
-        {/* 9 Dots Pagination Indicator */}
-        <div className="flex items-center gap-1.5 mt-2 mb-1">
-          {Array.from({ length: TOTAL_DOTS }).map((_, index) => {
-            const isActive = index === activeDotIndex;
-            return (
-              <span
-                key={index}
-                className={`transition-all duration-300 rounded-full ${
-                  isActive 
-                    ? 'w-5 h-2 bg-amber-500' 
-                    : 'w-2 h-2 bg-slate-200'
-                }`}
-              />
-            );
-          })}
-        </div>
-      </header>
-    );
-  };
+  const currentActivityData = activitiesData[activeActivity];
 
   return (
-    <div className="min-h-screen bg-white flex flex-col max-w-md mx-auto w-full relative pb-10">
-      {renderHeader()}
+    <div className="flex flex-col min-h-screen bg-slate-50 text-slate-800">
+      {/* Header Fijo */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-3 flex items-center justify-between">
+        <button 
+          onClick={handlePrev}
+          className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-all cursor-pointer"
+          aria-label="Volver"
+        >
+          <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
+        </button>
 
-      <div className="p-4 flex flex-col gap-4 flex-1">
-        {/* ========================================================================= */}
-        {/* PASO 0: PANTALLA INICIAL · HABLA CLARO                                    */}
-        {/* ========================================================================= */}
+        <div className="flex flex-col items-center">
+          <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
+            Habilidad 3 de 9
+          </span>
+          <div className="flex items-center gap-1.5 mt-1">
+            {Array.from({ length: TOTAL_DOTS }).map((_, idx) => (
+              <div 
+                key={idx}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  idx === currentStep 
+                    ? 'w-5 bg-[#00A896]' 
+                    : idx < currentStep 
+                    ? 'w-1.5 bg-[#00A896]/50' 
+                    : 'w-1.5 bg-slate-200'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+
+        <button 
+          onClick={onBack}
+          className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-all cursor-pointer"
+          aria-label="Cerrar"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </header>
+
+      {/* Contenido Principal con Contenedor Responsivo Móvil */}
+      <main className="flex-1 max-w-md mx-auto w-full p-4 flex flex-col justify-between">
+        
+        {/* PASO 0: INTRO - ¿POR QUÉ ES IMPORTANTE? */}
         {currentStep === 0 && (
           <div className="flex flex-col gap-5 animate-fadeIn">
-            <h1 className="text-3xl font-black text-[#0F2942] text-center tracking-tight mt-1">
-              Habla claro
-            </h1>
-
-            {/* Ilustración Principal */}
-            <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
-              <img 
-                src="/habla_claro/illustration_intro.png" 
-                alt="Madre a la altura del niño hablándole con calma" 
-                className="w-full h-auto object-cover rounded-3xl"
-              />
-            </div>
-
-            {/* Tarjeta ¿Por qué es importante? */}
-            <div className="bg-amber-50/80 rounded-3xl p-5 border border-amber-200/80 flex flex-col items-center text-center shadow-xs">
-              <h2 className="text-lg font-black text-[#0F2942] mb-2 tracking-tight">
-                ¿Por qué es importante?
-              </h2>
-              <p className="text-sm font-medium text-slate-700 leading-relaxed">
-                Cuando le pides a tu hijo que "se porte bien", para él es una idea abstracta. Cuando le dices la acción física exacta que esperas, su cerebro sabe exactamente qué hacer.
+            <div className="text-center pt-2">
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase bg-[#EBF7F5] px-3 py-1 rounded-full border border-[#B2EBF2]">
+                Habilidad 3 de 9
+              </span>
+              <h1 className="text-2xl font-black text-[#0F2942] mt-2">
+                Habla claro
+              </h1>
+              <p className="text-xs text-slate-500 font-semibold mt-0.5">
+                Instrucciones concretas y comprensibles
               </p>
             </div>
 
-            {/* Botón ¡Vamos a empezar! */}
+            <div className="rounded-3xl overflow-hidden bg-white border border-slate-100 shadow-sm">
+              <img 
+                src="/habla_claro/illustration_intro.png" 
+                alt="Habla claro con tu hijo" 
+                className="w-full h-auto object-cover max-h-64"
+              />
+            </div>
+
+            <div className="bg-[#EBF7F5] rounded-3xl p-5 border border-[#B2EBF2] shadow-xs">
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-lg">💡</span>
+                <h2 className="text-sm font-black text-teal-950 uppercase tracking-wide">
+                  ¿Por qué es importante?
+                </h2>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+                Cuando te acercas a tu hijo y le dices con calma qué necesitas que haga, le ayudas a comprender mejor tu petición. Usa palabras sencillas, pide una sola acción y dale tiempo para responder.
+              </p>
+            </div>
+
             <button
               onClick={handleNext}
-              className="mt-2 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-2"
             >
               <span>¡Vamos a empezar!</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -270,51 +257,39 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 1: 1. MIRA QUÉ PASA                                                  */}
-        {/* ========================================================================= */}
+        {/* PASO 1: MIRA QUÉ PASA */}
         {currentStep === 1 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 1. Mira qué pasa
               </span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Observa cómo la mamá le da instrucciones a su hijo mientras juega.
+              </p>
             </div>
 
-            {/* Subtítulo */}
-            <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Observa esta situación. Fíjate en cómo reacciona el niño cuando la indicación se da desde lejos y de forma imprecisa.
-            </p>
-
-            {/* Ilustración de la situación */}
-            <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
+            <div className="rounded-3xl overflow-hidden bg-white border border-slate-100 shadow-sm relative">
               <img 
                 src="/habla_claro/illustration_mira.png" 
-                alt="Adulto dando orden desde lejos" 
-                className="w-full h-auto object-cover rounded-3xl"
+                alt="Mamá dando instrucciones desde lejos" 
+                className="w-full h-auto object-cover max-h-64"
               />
             </div>
 
-            {/* Tarjeta ¿Te ha pasado? */}
-            <div className="bg-amber-50/80 rounded-3xl p-4 border border-amber-200/80 flex gap-3.5 items-start shadow-xs">
-              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <Lightbulb className="w-5 h-5" strokeWidth={2.5} />
+            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-200">
+              <div className="flex items-center gap-2 text-amber-900 font-extrabold text-xs mb-1">
+                <span>⚠️</span>
+                <span>¿Qué ocurre en esta situación?</span>
               </div>
-              <div className="flex flex-col flex-1">
-                <h3 className="text-base font-black text-[#0F2942] tracking-tight mb-1">
-                  ¿Te ha pasado?
-                </h3>
-                <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                  A veces decimos <em>“¡pórtate bien!”</em> o <em>“¡recoge todo ese desorden!”</em> creyendo que fuimos claros. Para un niño de 3 a 6 años, esos son conceptos abstractos que generan bloqueo o distracción.
-                </p>
-              </div>
+              <p className="text-xs text-slate-700 font-medium leading-relaxed">
+                A veces damos varias instrucciones desde lejos mientras nuestro hijo está ocupado. Esto puede dificultar que nos preste atención y comprenda qué le estamos pidiendo.
+              </p>
             </div>
 
-            {/* Botón Continuar */}
             <button
               onClick={handleNext}
-              className="mt-2 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-2"
             >
               <span>Continuar</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -322,229 +297,171 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 2: 2. ELIGE                                                          */}
-        {/* ========================================================================= */}
+        {/* PASO 2: ELIGE LA MEJOR RESPUESTA */}
         {currentStep === 2 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 2. Elige
               </span>
+              <h2 className="text-sm font-black text-[#0F2942] mt-0.5">
+                Tu hijo está jugando con carros. Quieres que guarde uno. ¿Qué harías?
+              </h2>
             </div>
 
-            {/* Pregunta */}
-            <p className="text-sm font-medium text-slate-800 leading-snug">
-              Tu hijo tiene sus juguetes esparcidos por la sala. <span className="font-extrabold">¿Cuál indicación es más efectiva?</span>
-            </p>
-
-            {/* Ilustración de situación */}
-            <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
+            <div className="rounded-3xl overflow-hidden bg-white border border-slate-100 shadow-sm">
               <img 
                 src="/habla_claro/illustration_elige.png" 
-                alt="Madre decidiendo instrucción con niño jugando" 
-                className="w-full h-auto object-cover rounded-3xl"
+                alt="Niño jugando con carros" 
+                className="w-full h-auto object-cover max-h-48"
               />
             </div>
 
-            {/* Opciones con miniaturas */}
             <div className="flex flex-col gap-2.5">
-              {/* Opción A */}
-              <button
-                onClick={() => handleSelectStep2('a')}
-                className={`p-2.5 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'a' 
-                    ? 'bg-amber-50 border-amber-500 shadow-xs' 
-                    : 'bg-white border-slate-100 hover:border-slate-200'
-                }`}
-              >
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                  step2Selection === 'a' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
-                }`}>
-                  {step2Selection === 'a' && <div className="w-2 h-2 rounded-full bg-white" />}
-                </div>
-
-                <div className="w-16 h-10 rounded-xl overflow-hidden flex-shrink-0 border border-slate-100">
-                  <img src="/habla_claro/thumb_opt_a.png" alt="Opción A" className="w-full h-full object-cover" />
-                </div>
-
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  A. “¡Deja de ser tan desordenado!”
-                </span>
-              </button>
-
-              {/* Opción B (Esperada / Correcta) */}
-              <button
-                onClick={() => handleSelectStep2('b')}
-                className={`p-2.5 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'b' 
-                    ? 'bg-amber-50 border-amber-500 shadow-xs' 
-                    : 'bg-white border-slate-100 hover:border-slate-200'
-                }`}
-              >
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                  step2Selection === 'b' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
-                }`}>
-                  {step2Selection === 'b' && <div className="w-2 h-2 rounded-full bg-white" />}
-                </div>
-
-                <div className="w-16 h-10 rounded-xl overflow-hidden flex-shrink-0 border border-slate-100">
-                  <img src="/habla_claro/thumb_opt_b.png" alt="Opción B" className="w-full h-full object-cover" />
-                </div>
-
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  B. “Guarda los bloques en la caja amarilla, por favor.”
-                </span>
-              </button>
-
-              {/* Opción C */}
-              <button
-                onClick={() => handleSelectStep2('c')}
-                className={`p-2.5 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'c' 
-                    ? 'bg-amber-50 border-amber-500 shadow-xs' 
-                    : 'bg-white border-slate-100 hover:border-slate-200'
-                }`}
-              >
-                <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                  step2Selection === 'c' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
-                }`}>
-                  {step2Selection === 'c' && <div className="w-2 h-2 rounded-full bg-white" />}
-                </div>
-
-                <div className="w-16 h-10 rounded-xl overflow-hidden flex-shrink-0 border border-slate-100">
-                  <img src="/habla_claro/thumb_opt_c.png" alt="Opción C" className="w-full h-full object-cover" />
-                </div>
-
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  C. “¿Cuántas veces tengo que decirte lo mismo?”
-                </span>
-              </button>
+              {[
+                { id: 'a', text: 'A. ¡Guarda todo, ponte los zapatos y ven ya!' },
+                { id: 'b', text: 'B. Pon el carro rojo en la caja, por favor.' },
+                { id: 'c', text: 'C. No dejes esos juguetes tirados.' }
+              ].map(opt => {
+                const isSelected = step2Selection === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => handleSelectStep2(opt.id)}
+                    className={`w-full p-4 rounded-2xl border text-left font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-between gap-3 ${
+                      isSelected
+                        ? opt.id === 'b'
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
+                          : 'bg-rose-50 border-rose-300 text-rose-950'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-teal-300'
+                    }`}
+                  >
+                    <span>{opt.text}</span>
+                    <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                      isSelected
+                        ? opt.id === 'b'
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-rose-500 bg-rose-500 text-white'
+                        : 'border-slate-300'
+                    }`}>
+                      {isSelected && (opt.id === 'b' ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : <X className="w-3.5 h-3.5" strokeWidth={3} />)}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Retroalimentación inmediata */}
+            {/* Retroalimentación Paso 2 */}
             {step2FeedbackVisible && (
-              <div className={`rounded-2xl p-4 border flex gap-3 items-start animate-fadeIn shadow-xs ${
-                step2Selection === 'b' 
-                  ? 'bg-amber-50 border-amber-200' 
-                  : 'bg-rose-50 border-rose-100'
+              <div className={`p-4 rounded-2xl border animate-fadeIn ${
+                step2Selection === 'b'
+                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+                  : 'bg-amber-50/90 border-amber-200 text-amber-950'
               }`}>
-                <div className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  step2Selection === 'b' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-600'
-                }`}>
-                  <Lightbulb className="w-5 h-5" strokeWidth={2.5} />
+                <div className="flex items-center gap-2 font-extrabold text-xs mb-1">
+                  {step2Selection === 'b' ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      <span>¡Muy bien!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lightbulb className="w-4 h-4 text-amber-600" />
+                      <span>Una oportunidad para aprender</span>
+                    </>
+                  )}
                 </div>
+                <p className="text-xs font-medium leading-relaxed">
+                  {step2Selection === 'a' && 'Pedir varias acciones a la vez puede confundirlo. Acércate, habla con calma y pide una sola acción concreta.'}
+                  {step2Selection === 'b' && '¡Muy bien! Nombraste una sola acción concreta y fácil de comprender. Acércate, utiliza un tono amable y dale tiempo para responder.'}
+                  {step2Selection === 'c' && 'Decir lo que no debe hacer no le indica claramente qué conducta esperas. Pídele una acción específica y afirmativa.'}
+                </p>
 
-                <div className="flex flex-col flex-1">
-                  <h4 className={`text-sm font-black mb-1 ${
-                    step2Selection === 'b' ? 'text-amber-900' : 'text-rose-800'
-                  }`}>
-                    {step2Selection === 'b' ? '¡Eso es!' : '¡Probemos otra forma!'}
-                  </h4>
-                  <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                    {step2Selection === 'b' && '¡Exacto! Nombraste la acción física directa (guardar), el objeto (bloques) y el lugar (caja amarilla) de manera respetuosa y alcanzable.'}
-                    {step2Selection === 'a' && 'Esta frase desahoga la frustración del adulto y etiqueta al niño, pero no le dice qué acción física esperas que realice en este momento.'}
-                    {step2Selection === 'c' && 'Hacer preguntas de reproche aumenta la tensión y no orienta su atención hacia la tarea concreta.'}
-                  </p>
+                <div className="mt-3 flex gap-2">
+                  {step2Selection !== 'b' && (
+                    <button
+                      onClick={handleRetryStep2}
+                      className="flex-1 py-2.5 px-4 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Intentar otra vez</span>
+                    </button>
+                  )}
+                  {step2Selection === 'b' && (
+                    <button
+                      onClick={handleNext}
+                      className="w-full py-3 px-4 rounded-xl bg-[#00A896] text-white font-extrabold text-xs hover:bg-[#008f80] flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                    >
+                      <span>Continuar</span>
+                      <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+                    </button>
+                  )}
                 </div>
               </div>
-            )}
-
-            {/* Botón de acción */}
-            {step2FeedbackVisible && step2Selection !== 'b' ? (
-              <button
-                onClick={handleRetryStep2}
-                className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-              >
-                <RotateCcw className="w-5 h-5" strokeWidth={2.5} />
-                <span>Intentar otra vez</span>
-              </button>
-            ) : (
-              <button
-                disabled={!step2FeedbackVisible || step2Selection !== 'b'}
-                onClick={handleNext}
-                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
-                  step2Selection === 'b'
-                    ? 'bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <span>Continuar</span>
-                <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
-              </button>
             )}
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 3: 3. MIRA CÓMO SE HACE                                              */}
-        {/* ========================================================================= */}
+        {/* PASO 3: MIRA CÓMO SE HACE (DEMOSTRACIÓN ESTÁTICA) */}
         {currentStep === 3 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 3. Mira cómo se hace
               </span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Observa cómo dar una instrucción clara y esperar la respuesta.
+              </p>
             </div>
 
-            {/* Subtítulo */}
-            <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Observa dos momentos clave para dar una instrucción con cercanía, claridad y calma.
-            </p>
-
-            {/* Viñeta 1 */}
-            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40 group">
-              <img 
-                src="/habla_claro/demo_panel_1.png" 
-                alt="Ejemplo 1: Acércate a su altura y nombra una sola acción" 
-                className="w-full h-auto object-cover"
-              />
-              <button
-                onClick={() => playSampleAudio(1, "Guarda el bloque amarillo en la canasta, por favor.")}
-                className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                aria-label="Escuchar ejemplo 1"
-              >
-                <Play className={`w-5 h-5 ${activeAudioPanel === 1 ? 'animate-pulse' : ''}`} fill="currentColor" />
-              </button>
-            </div>
-
-            {/* Viñeta 2 */}
-            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40 group">
-              <img 
-                src="/habla_claro/demo_panel_2.png" 
-                alt="Ejemplo 2: Espera en silencio y reconoce la cooperación" 
-                className="w-full h-auto object-cover"
-              />
-              <button
-                onClick={() => playSampleAudio(2, "¡Muchas gracias por guardarlo en la canasta!")}
-                className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-amber-500 hover:bg-amber-600 text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                aria-label="Escuchar ejemplo 2"
-              >
-                <Play className={`w-5 h-5 ${activeAudioPanel === 2 ? 'animate-pulse' : ''}`} fill="currentColor" />
-              </button>
-            </div>
-
-            {/* Mensaje del coach */}
-            <div className="bg-amber-50/80 rounded-3xl p-4 border border-amber-200/80 flex gap-3.5 items-start shadow-xs">
-              <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <Lightbulb className="w-5 h-5" strokeWidth={2.5} />
+            {/* Panel 1 */}
+            <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col gap-2">
+              <span className="text-xs font-black text-[#0F2942]">
+                Escena 1. Acércate y pide
+              </span>
+              <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
+                <img 
+                  src="/habla_claro/demo_panel_1.png" 
+                  alt="Escena 1. Acércate y pide" 
+                  className="w-full h-auto object-cover max-h-44"
+                />
               </div>
-              <div className="flex flex-col flex-1">
-                <h3 className="text-base font-black text-[#0F2942] tracking-tight mb-1">
-                  Mensaje del coach
-                </h3>
-                <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                  Dar instrucciones claras no es imponerse con gritos. Es hacer fácil para tu hijo entender exactamente qué debe hacer ahora con su cuerpo y sus manos.
+              <p className="text-xs text-slate-700 font-medium">
+                La mamá se acerca al niño y le dice con voz tranquila: «Pon el carro rojo en la caja, por favor».
+              </p>
+            </div>
+
+            {/* Panel 2 */}
+            <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col gap-2">
+              <span className="text-xs font-black text-[#0F2942]">
+                Escena 2. Espera y reconoce
+              </span>
+              <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
+                <img 
+                  src="/habla_claro/demo_panel_2.png" 
+                  alt="Escena 2. Espera y reconoce" 
+                  className="w-full h-auto object-cover max-h-44"
+                />
+              </div>
+              <p className="text-xs text-slate-700 font-medium">
+                La mamá espera sin repetir la instrucción. Cuando el niño guarda el carro, sonríe y le dice: «¡Muy bien! Guardaste el carro en la caja».
+              </p>
+            </div>
+
+            {/* Recuerda */}
+            <div className="bg-[#EBF7F5] rounded-2xl p-3.5 border border-[#B2EBF2] flex items-start gap-2.5">
+              <span className="text-base mt-0.5">💡</span>
+              <div className="flex flex-col">
+                <span className="text-xs font-extrabold text-teal-950">Recuerda</span>
+                <p className="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
+                  Acércate, habla con calma y pide una sola acción concreta. Dale tiempo para responder y reconoce lo que haga bien.
                 </p>
               </div>
             </div>
 
-            {/* Botón Ahora practico */}
             <button
               onClick={handleNext}
-              className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Ahora practico</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -552,257 +469,169 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 4: 4. PRACTICA                                                       */}
-        {/* ========================================================================= */}
+        {/* PASO 4: PRACTICA CON ESTOS CASOS */}
         {currentStep === 4 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 4. Practica
               </span>
-            </div>
-
-            {/* 1. Selector de Situación Cotidiana */}
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-extrabold text-[#0F2942]">
-                1. Elige una situación cotidiana
-              </h3>
-              <p className="text-xs font-medium text-slate-500">
-                Selecciona el momento en el que más te gustaría mejorar tus indicaciones.
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Selecciona una situación para practicar cómo formular una instrucción clara:
               </p>
-
-              {/* Grid 4 tabs */}
-              <div className="grid grid-cols-4 gap-2 mt-1">
-                {Object.keys(activitiesData).map((actKey) => {
-                  const act = activitiesData[actKey];
-                  const isSelected = activeActivity === actKey;
-
-                  return (
-                    <button
-                      key={actKey}
-                      onClick={() => {
-                        setActiveActivity(actKey);
-                      }}
-                      className={`p-2.5 rounded-2xl flex flex-col items-center gap-1.5 transition-all border cursor-pointer ${
-                        isSelected 
-                          ? 'bg-amber-50 border-amber-500 shadow-xs scale-102' 
-                          : 'bg-white border-slate-100 hover:border-slate-200'
-                      }`}
-                    >
-                      <span className="text-2xl">{act.icon}</span>
-                      <span className={`text-[10px] font-extrabold leading-tight text-center ${
-                        isSelected ? 'text-amber-800' : 'text-slate-600'
-                      }`}>
-                        {act.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
-            {/* 2. Observa la situación */}
-            <div className="flex flex-col gap-1.5">
-              <h3 className="text-sm font-extrabold text-[#0F2942]">
-                2. Observa el momento
-              </h3>
+            {/* Selector de Pestañas (4 actividades) */}
+            <div className="grid grid-cols-4 gap-1.5 p-1 bg-slate-200/60 rounded-2xl">
+              {Object.entries(activitiesData).map(([key, data]) => (
+                <button
+                  key={key}
+                  onClick={() => setActiveActivity(key)}
+                  className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
+                    activeActivity === key 
+                      ? 'bg-white text-slate-800 shadow-xs' 
+                      : 'text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <img src={data.icon} alt={data.name} className="w-5 h-5 object-contain" />
+                  <span className="truncate w-full text-center text-[10px]">{data.name.split(' ')[0]}</span>
+                </button>
+              ))}
+            </div>
 
-              <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
+            {/* Escena Ilustrada de la Actividad Activa */}
+            <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black text-[#0F2942]">
+                  {currentActivityData.name}
+                </span>
+                <span className="text-[11px] text-slate-400 font-medium">
+                  {currentActivityData.sceneDescription}
+                </span>
+              </div>
+              <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
                 <img 
-                  src={activitiesData[activeActivity].image} 
-                  alt={activitiesData[activeActivity].name} 
-                  className="w-full h-auto object-cover max-h-48"
+                  src={currentActivityData.image} 
+                  alt={currentActivityData.name} 
+                  className="w-full h-auto object-cover max-h-44"
                 />
               </div>
+              <span className="text-xs font-extrabold text-teal-900 mt-1">
+                {currentActivityData.question}
+              </span>
             </div>
 
-            {/* 3. Pregunta y Opciones */}
+            {/* Opciones de la Actividad Activa */}
             <div className="flex flex-col gap-2">
-              <h3 className="text-sm font-extrabold text-[#0F2942]">
-                3. {activitiesData[activeActivity].question}
-              </h3>
-
-              <div className="flex flex-col gap-2">
-                {activitiesData[activeActivity].options.map((opt) => {
-                  const currentSelection = step4Selections[activeActivity];
-                  const isChosen = currentSelection === opt.id;
-
-                  return (
-                    <button
-                      key={opt.id}
-                      onClick={() => handleSelectStep4(opt.id)}
-                      className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                        isChosen 
-                          ? 'bg-amber-50 border-amber-500 shadow-xs' 
-                          : 'bg-white border-slate-100 hover:border-slate-200'
-                      }`}
-                    >
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                        isChosen ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
-                      }`}>
-                        {isChosen && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
-                      </div>
-
-                      <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                        {opt.text}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {currentActivityData.options.map(opt => {
+                const isSelected = step4Selections[activeActivity] === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => handleSelectStep4(opt.id)}
+                    className={`w-full p-3.5 rounded-2xl border text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
+                      isSelected
+                        ? opt.isCorrect
+                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
+                          : 'bg-rose-50 border-rose-300 text-rose-950'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-teal-300'
+                    }`}
+                  >
+                    <span>{opt.text}</span>
+                    <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+                      isSelected
+                        ? opt.isCorrect
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-rose-500 bg-rose-500 text-white'
+                        : 'border-slate-300'
+                    }`}>
+                      {isSelected && (opt.isCorrect ? <Check className="w-3 h-3" strokeWidth={3} /> : <X className="w-3 h-3" strokeWidth={3} />)}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Feedback de la opción seleccionada */}
+            {/* Retroalimentación Actividad Activa */}
             {step4FeedbackVisible[activeActivity] && (
-              <div className={`rounded-2xl p-4 border flex gap-3 items-start animate-fadeIn shadow-xs ${
-                step4Selections[activeActivity] === 'b' 
-                  ? 'bg-amber-50 border-amber-200' 
-                  : 'bg-rose-50 border-rose-100'
+              <div className={`p-4 rounded-2xl border animate-fadeIn ${
+                currentActivityData.options.find(o => o.id === step4Selections[activeActivity])?.isCorrect
+                  ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+                  : 'bg-amber-50/90 border-amber-200 text-amber-950'
               }`}>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                  step4Selections[activeActivity] === 'b' ? 'bg-amber-100 text-amber-700' : 'bg-rose-100 text-rose-600'
-                }`}>
-                  <Lightbulb className="w-4 h-4" strokeWidth={2.5} />
-                </div>
-
-                <div className="flex flex-col flex-1">
-                  <h4 className={`text-xs font-black mb-0.5 ${
-                    step4Selections[activeActivity] === 'b' ? 'text-amber-900' : 'text-rose-800'
-                  }`}>
-                    {step4Selections[activeActivity] === 'b' ? '¡Muy bien!' : '¡Probemos otra opción!'}
-                  </h4>
-                  <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                    {activitiesData[activeActivity].options.find(o => o.id === step4Selections[activeActivity])?.feedback}
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {/* Tarjeta Recuerda */}
-            <div className="bg-amber-50/60 rounded-2xl p-3.5 border border-amber-200/70 flex gap-3 items-start">
-              <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-lg">
-                💡
-              </div>
-              <div className="flex flex-col">
-                <span className="text-xs font-black text-amber-900">Recuerda</span>
-                <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                  Los niños cooperan mejor cuando escuchan una sola acción que pueden ejecutar con su cuerpo, en vez de prohibiciones abstractas.
+                <p className="text-xs font-medium leading-relaxed">
+                  {currentActivityData.options.find(o => o.id === step4Selections[activeActivity])?.feedback}
                 </p>
-              </div>
-            </div>
 
-            {/* Botón de acción */}
-            {step4FeedbackVisible[activeActivity] && step4Selections[activeActivity] !== 'b' ? (
-              <button
-                onClick={handleRetryStep4}
-                className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-              >
-                <RotateCcw className="w-5 h-5" strokeWidth={2.5} />
-                <span>Intentar otra vez</span>
-              </button>
-            ) : (
-              <button
-                disabled={!step4FeedbackVisible[activeActivity] || step4Selections[activeActivity] !== 'b'}
-                onClick={handleNext}
-                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
-                  step4Selections[activeActivity] === 'b'
-                    ? 'bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                <span>Continuar</span>
-                <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
-              </button>
+                <div className="mt-3 flex gap-2">
+                  {!currentActivityData.options.find(o => o.id === step4Selections[activeActivity])?.isCorrect && (
+                    <button
+                      onClick={handleRetryStep4}
+                      className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-200 text-slate-700 font-bold text-xs hover:bg-slate-50 flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Intentar otra vez</span>
+                    </button>
+                  )}
+                  {currentActivityData.options.find(o => o.id === step4Selections[activeActivity])?.isCorrect && (
+                    <button
+                      onClick={handleNext}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#00A896] text-white font-extrabold text-xs hover:bg-[#008f80] flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                    >
+                      <span>Continuar</span>
+                      <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 5: 5. PUEDES DECIR O HACER                                           */}
-        {/* ========================================================================= */}
+        {/* PASO 5: PUEDES DECIR O HACER */}
         {currentStep === 5 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 5. Puedes decir o hacer
               </span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Estas cuatro acciones te ayudarán a dar instrucciones más claras:
+              </p>
             </div>
 
-            {/* Subtítulo */}
-            <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Para que tu indicación funcione a la primera, apóyate en estas cuatro pautas prácticas de comunicación:
-            </p>
-
-            {/* Grid 2x2 de conductas */}
+            {/* Grilla 2x2 de Tarjetas Educativas */}
             <div className="grid grid-cols-2 gap-3">
-              {/* Acércate */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_acercate.png" 
-                  alt="Acércate a su altura" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-[#0F2942]">Acércate</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Ponte a su altura física y busca contacto visual amable.</span>
-              </div>
-
-              {/* Una a la vez */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_una_instruccion.png" 
-                  alt="Una indicación por vez" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-[#0F2942]">Una sola indicación</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Pide un solo paso por vez. Evita encadenar tareas.</span>
-              </div>
-
-              {/* Acción concreta */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_accion_concreta.png" 
-                  alt="Acción física concreta" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-[#0F2942]">Acción concreta</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Nombra el objeto, el lugar y la acción física exacta.</span>
-              </div>
-
-              {/* Tono tranquilo */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_tono_calmo.png" 
-                  alt="Tono firme y cálido" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-[#0F2942]">Tono firme y cálido</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Habla con calma y seguridad sin elevar la voz.</span>
-              </div>
+              {[
+                { id: 'acercate', title: 'Acércate', desc: 'Busca su atención y habla de cerca, con calma.', img: '/habla_claro/card_acercate.png' },
+                { id: 'se_claro', title: 'Sé claro', desc: 'Dile exactamente qué quieres que haga.', img: '/habla_claro/card_se_claro.png' },
+                { id: 'una_a_la_vez', title: 'Una a la vez', desc: 'Pide una sola acción antes de dar otra.', img: '/habla_claro/card_una_a_la_vez.png' },
+                { id: 'espera', title: 'Espera', desc: 'Dale tiempo para responder y reconoce cuando lo haga.', img: '/habla_claro/card_espera.png' }
+              ].map(card => (
+                <div key={card.id} className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col gap-2">
+                  <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 aspect-video">
+                    <img src={card.img} alt={card.title} className="w-full h-full object-cover" />
+                  </div>
+                  <span className="text-xs font-black text-[#0F2942]">{card.title}</span>
+                  <p className="text-[11px] text-slate-600 font-medium leading-snug">{card.desc}</p>
+                </div>
+              ))}
             </div>
 
-            {/* Tarjeta Recuerda */}
-            <div className="bg-amber-50/60 rounded-2xl p-3.5 border border-amber-200/70 flex gap-3 items-start">
-              <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-lg">
-                🗣️
-              </div>
+            {/* Recuadro Recuerda */}
+            <div className="bg-[#EBF7F5] rounded-2xl p-3.5 border border-[#B2EBF2] flex items-start gap-2.5">
+              <span className="text-base mt-0.5">💡</span>
               <div className="flex flex-col">
-                <span className="text-xs font-black text-amber-900">Recuerda</span>
-                <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                  Menos palabras y más cercanía física multiplican la capacidad de tu hijo para cooperar sin discusiones.
+                <span className="text-xs font-extrabold text-teal-950">Recuerda</span>
+                <p className="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
+                  Acércate, habla con calma y pide una sola acción concreta. Espera su respuesta y reconoce la conducta cuando ocurra.
                 </p>
               </div>
             </div>
 
-            {/* Botón Continuar */}
             <button
-              onClick={() => {
-                recordLearningStep('habla_claro', 'puedes_decir_hacer', 'revisado');
-                handleNext();
-              }}
-              className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              onClick={handleNext}
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Continuar</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -810,90 +639,53 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 6: 6. EVITA                                                          */}
-        {/* ========================================================================= */}
+        {/* PASO 6: EVITA */}
         {currentStep === 6 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge en tono suave rojizo */}
-            <div className="self-start">
-              <span className="inline-block bg-rose-50 text-rose-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight border border-rose-100">
+            <div>
+              <span className="text-xs font-black tracking-wider text-rose-800 uppercase">
                 6. Evita
               </span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Al dar una instrucción, procura evitar estas situaciones:
+              </p>
             </div>
 
-            {/* Subtítulo */}
-            <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Estas formas de comunicarte dificultan que tu hijo responda a la primera. Aquí te mostramos cuatro cosas que conviene evitar:
-            </p>
-
-            {/* Grid 2x2 de errores */}
+            {/* Grilla 2x2 de Tarjetas "Evita" */}
             <div className="grid grid-cols-2 gap-3">
-              {/* A distancia */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_a_distancia.png" 
-                  alt="A distancia" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-rose-800">A distancia</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Gritar la orden desde la cocina u otra habitación.</span>
-              </div>
-
-              {/* Términos abstractos */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_abstracto.png" 
-                  alt="Términos abstractos" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-rose-800">Palabras abstractas</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Decir "sé bueno" o "pórtate bien" sin decir la acción.</span>
-              </div>
-
-              {/* Órdenes múltiples */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_cadenas.png" 
-                  alt="Cadenas de órdenes" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-rose-800">Cadenas de órdenes</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Dar tres o cuatro indicaciones juntas que se olvidan.</span>
-              </div>
-
-              {/* Preguntar */}
-              <div className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col">
-                <img 
-                  src="/habla_claro/card_preguntar.png" 
-                  alt="Preguntar en vez de indicar" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
-                />
-                <span className="text-xs font-black text-rose-800">Preguntar dudas</span>
-                <span className="text-[11px] font-medium text-slate-500 leading-tight">Decir "¿quieres recoger?" cuando no es opcional.</span>
-              </div>
+              {[
+                { id: 'gritar_lejos', title: 'Gritar desde lejos', desc: 'Puede ser más difícil que te preste atención.', mejor: 'Acércate y habla con calma.', img: '/habla_claro/card_gritar_lejos.png' },
+                { id: 'muchas_ordenes', title: 'Dar muchas órdenes', desc: 'Pedir varias cosas a la vez puede confundirlo.', mejor: 'Pide una sola acción.', img: '/habla_claro/card_muchas_ordenes.png' },
+                { id: 'forma_vaga', title: 'Hablar de forma vaga', desc: 'No explica con claridad qué esperas.', mejor: 'Di exactamente qué quieres que haga.', img: '/habla_claro/card_forma_vaga.png' },
+                { id: 'repetir_sin_esperar', title: 'Repetir sin esperar', desc: 'No le da tiempo para comprender y responder.', mejor: 'Espera antes de repetir.', img: '/habla_claro/card_repetir_sin_esperar.png' }
+              ].map(card => (
+                <div key={card.id} className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col gap-2">
+                  <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100 aspect-video">
+                    <img src={card.img} alt={card.title} className="w-full h-full object-cover" />
+                  </div>
+                  <span className="text-xs font-black text-rose-950">{card.title}</span>
+                  <p className="text-[10px] text-slate-600 font-medium leading-snug">{card.desc}</p>
+                  <div className="bg-emerald-50 rounded-xl px-2 py-1 border border-emerald-100 text-[10px] font-bold text-emerald-800">
+                    <span className="font-black">Mejor: </span>{card.mejor}
+                  </div>
+                </div>
+              ))}
             </div>
 
-            {/* Tarjeta Recuerda */}
-            <div className="bg-rose-50/70 rounded-2xl p-3.5 border border-rose-200/70 flex gap-3 items-start">
-              <div className="w-9 h-9 rounded-full bg-rose-100 flex items-center justify-center flex-shrink-0 text-lg">
-                ⚠️
-              </div>
+            {/* Recuadro Recuerda */}
+            <div className="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200 flex items-start gap-2.5">
+              <span className="text-base mt-0.5">🌿</span>
               <div className="flex flex-col">
-                <span className="text-xs font-black text-rose-900">Recuerda</span>
-                <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                  Cuando gritamos desde lejos o encadenamos muchas órdenes, el niño no desobedece por rebeldía: simplemente no retiene lo que esperamos de él.
+                <span className="text-xs font-extrabold text-emerald-950">Recuerda</span>
+                <p className="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
+                  Acércate, da una sola instrucción clara y espera. Reconoce cuando tu hijo responda.
                 </p>
               </div>
             </div>
 
-            {/* Botón Continuar */}
             <button
-              onClick={() => {
-                recordLearningStep('habla_claro', 'evita_conductas', 'revisado');
-                handleNext();
-              }}
-              className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              onClick={handleNext}
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Continuar</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -901,155 +693,111 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 7: 7. PRUÉBALO HOY                                                   */}
-        {/* ========================================================================= */}
+        {/* PASO 7: PRUÉBALO HOY */}
         {currentStep === 7 && (
           <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Pill Badge */}
-            <div className="self-start">
-              <span className="inline-block bg-amber-100 text-amber-900 font-extrabold text-2xl px-5 py-2 rounded-full tracking-tight">
+            <div>
+              <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
                 7. Pruébalo hoy
               </span>
+              <p className="text-xs text-slate-500 font-medium mt-0.5">
+                Te proponemos una actividad sencilla para que practiques en casa:
+              </p>
             </div>
 
-            {/* Subtítulo */}
-            <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Te proponemos una práctica sencilla para aplicar en tu próxima rutina en casa.
-            </p>
-
-            {/* Misión Card con Imagen */}
-            <div className="bg-amber-50/80 rounded-3xl p-4 border border-amber-200/80 flex flex-col gap-3 shadow-xs">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <Sparkles className="w-5 h-5" strokeWidth={2.5} />
+            {/* Tarjeta de la Misión */}
+            <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 flex items-center justify-center text-teal-700 flex-shrink-0">
+                  <span className="text-2xl">🎯</span>
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-xs font-bold text-amber-800 uppercase tracking-wider">
-                    Tu misión:
-                  </span>
-                  <h3 className="text-xl font-black text-[#0F2942] tracking-tight">
-                    3 Instrucciones Claras y Específicas
-                  </h3>
-                  <p className="text-xs sm:text-sm font-medium text-slate-700 mt-0.5">
-                    Acércate a su altura, da una sola instrucción por vez y di exactamente la acción concreta que esperas.
-                  </p>
+                  <span className="text-[11px] font-black tracking-wider text-teal-800 uppercase">Tu misión:</span>
+                  <h3 className="text-sm font-black text-[#0F2942]">Da una instrucción clara</h3>
                 </div>
               </div>
 
-              <div className="w-full rounded-2xl overflow-hidden border border-white/60 shadow-xs">
+              <div className="rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
                 <img 
-                  src="/habla_claro/illustration_mision.png" 
-                  alt="Misión 3 Instrucciones Claras" 
-                  className="w-full h-auto object-cover" 
+                  src="/habla_claro/banner_mision.png" 
+                  alt="Misión Habla claro" 
+                  className="w-full h-auto object-cover max-h-36"
                 />
               </div>
+
+              <p className="text-xs text-slate-700 font-medium leading-relaxed">
+                Busca un momento cotidiano en el que necesites pedirle algo a tu hijo. Acércate, habla con calma y pide una sola acción concreta. Dale tiempo para responder y reconoce lo que haga bien.
+              </p>
             </div>
 
-            {/* Selector de Duración */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2 text-slate-800">
-                <Clock className="w-4 h-4 text-amber-600" />
-                <span className="text-xs font-bold">
-                  Puedes elegir el tiempo que te funcione mejor:
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  onClick={() => setSelectedDuration('2min')}
-                  className={`p-3 rounded-2xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                    selectedDuration === '2min'
-                      ? 'bg-amber-50 border-amber-500 shadow-xs'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex flex-col">
-                    <span className="text-sm font-extrabold text-[#0F2942]">2 minutos</span>
-                    <span className="text-[11px] font-semibold text-slate-500">Versión breve</span>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                    selectedDuration === '2min' ? 'bg-amber-500 text-white' : 'border border-slate-300'
-                  }`}>
-                    {selectedDuration === '2min' && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => setSelectedDuration('5min')}
-                  className={`p-3 rounded-2xl border text-left flex items-center justify-between transition-all cursor-pointer ${
-                    selectedDuration === '5min'
-                      ? 'bg-amber-50 border-amber-500 shadow-xs'
-                      : 'bg-white border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <div className="flex flex-col">
-                    <span className="text-sm font-extrabold text-[#0F2942]">5 minutos</span>
-                    <span className="text-[11px] font-semibold text-slate-500">Tiempo completo</span>
-                  </div>
-                  <div className={`w-5 h-5 rounded-full flex items-center justify-center ${
-                    selectedDuration === '5min' ? 'bg-amber-500 text-white' : 'border border-slate-300'
-                  }`}>
-                    {selectedDuration === '5min' && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
-                  </div>
-                </button>
+            {/* Duración */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-black text-[#0F2942]">¿Cuánto tiempo quieres practicar?</span>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { id: '2min', label: '2 minutos', sub: 'Versión breve' },
+                  { id: '5min', label: '5 minutos', sub: 'Tiempo completo' }
+                ].map(dur => (
+                  <button
+                    key={dur.id}
+                    onClick={() => setSelectedDuration(dur.id)}
+                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col ${
+                      selectedDuration === dur.id
+                        ? 'bg-teal-50 border-teal-500 text-teal-950 shadow-xs'
+                        : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
+                    }`}
+                  >
+                    <span className="text-xs font-black">{dur.label}</span>
+                    <span className="text-[10px] text-slate-500 font-medium">{dur.sub}</span>
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Selector de Momento del día */}
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2 text-slate-800">
-                <Calendar className="w-4 h-4 text-amber-600" />
-                <span className="text-xs font-bold">
-                  ¿Cuándo podrías hacerlo? Elige el momento del día:
-                </span>
-              </div>
-
-              <div className="grid grid-cols-4 gap-2">
+            {/* Momento del Día */}
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-black text-[#0F2942]">¿En qué momento del día lo harás?</span>
+              <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { id: 'manana', label: 'Mañana', icon: Sun },
                   { id: 'tarde', label: 'Tarde', icon: Sunset },
                   { id: 'noche', label: 'Noche', icon: Moon },
-                  { id: 'despues', label: 'Elegir después', icon: Calendar }
-                ].map((item) => {
-                  const Icon = item.icon;
-                  const isSelected = selectedMoment === item.id;
-
+                  { id: 'despues', label: 'Después', icon: Calendar }
+                ].map(m => {
+                  const Icon = m.icon;
+                  const isSel = selectedMoment === m.id;
                   return (
                     <button
-                      key={item.id}
-                      onClick={() => setSelectedMoment(item.id)}
-                      className={`p-2.5 rounded-2xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        isSelected 
-                          ? 'bg-amber-50 border-amber-500 text-amber-800 shadow-xs font-extrabold' 
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300 font-semibold'
+                      key={m.id}
+                      onClick={() => setSelectedMoment(m.id)}
+                      className={`py-3 px-1.5 rounded-2xl border flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                        isSel 
+                          ? 'bg-teal-50 border-teal-500 text-teal-950 shadow-xs' 
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
                       }`}
                     >
-                      <Icon className="w-5 h-5" />
-                      <span className="text-[10px] leading-tight text-center">{item.label}</span>
+                      <Icon className="w-4 h-4" />
+                      <span className="text-[10px] font-bold">{m.label}</span>
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Tarjeta Recuerda */}
-            <div className="bg-amber-50/60 rounded-2xl p-3.5 border border-amber-200/70 flex gap-3 items-start">
-              <div className="w-9 h-9 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0 text-lg">
-                💡
-              </div>
+            {/* Integración con habilidades anteriores */}
+            <div className="bg-[#EBF7F5] rounded-2xl p-3.5 border border-[#B2EBF2] flex items-start gap-2.5">
+              <span className="text-base mt-0.5">💡</span>
               <div className="flex flex-col">
-                <span className="text-xs font-black text-amber-900">Recuerda</span>
-                <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                  Pide una sola cosa concreta. Espera 5 segundos antes de repetir. Cuando inicie, reconócelo de inmediato.
+                <span className="text-xs font-extrabold text-teal-950">Recuerda</span>
+                <p className="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
+                  Si estás jugando con tu hijo, sigue su iniciativa. Cuando necesites pedirle algo, hazlo con claridad y reconoce su esfuerzo.
                 </p>
               </div>
             </div>
 
-            {/* Botón Añadir a Mi plan */}
             <button
               onClick={handleSaveMission}
-              className="mt-1 w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+              className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Añadir a Mi plan</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -1057,96 +805,56 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         )}
 
-        {/* ========================================================================= */}
-        {/* PASO 8: CONFIRMACIÓN: ¡LISTO!                                             */}
-        {/* ========================================================================= */}
+        {/* PASO 8: ¡LISTO! CONFIRMACIÓN */}
         {currentStep === 8 && (
-          <div className="flex flex-col gap-4 animate-fadeIn">
-            {/* Ilustración de Celebración */}
-            <div className="w-full flex justify-center py-1">
-              <img 
-                src="/habla_claro/illustration_listo.png" 
-                alt="Celebración madre e hijo" 
-                className="w-64 h-auto object-contain rounded-2xl"
-              />
+          <div className="flex flex-col gap-5 animate-fadeIn text-center pt-3">
+            <div className="w-16 h-16 rounded-3xl bg-teal-50 text-[#00A896] flex items-center justify-center mx-auto shadow-xs border border-teal-100">
+              <CheckCircle2 className="w-8 h-8" strokeWidth={2.5} />
             </div>
 
-            {/* Tarjeta de Confirmación */}
-            <div className="bg-amber-50/80 rounded-3xl p-5 border border-amber-200/80 flex flex-col items-center text-center shadow-xs">
-              <h2 className="text-2xl font-black text-[#0F2942] tracking-tight">
-                ¡Listo!
-              </h2>
-              <h3 className="text-base font-extrabold text-[#0F2942] mt-1">
-                Tu práctica quedó guardada.
-              </h3>
-              <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1 leading-relaxed">
-                Cuando la realices en tu rutina, vuelve a Mi plan y cuéntanos cómo te fue.
+            <div>
+              <h2 className="text-2xl font-black text-[#0F2942]">¡Listo!</h2>
+              <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
+                Tu práctica quedó guardada en Mi plan.
               </p>
             </div>
 
-            {/* Tarjeta Detalle de la Práctica Pendiente */}
-            <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-3">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                Tu práctica pendiente
-              </span>
-
+            {/* Tarjeta de Resumen */}
+            <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs text-left flex flex-col gap-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200/60 p-1.5 flex items-center justify-center">
-                    <img 
-                      src="/habla_claro/card_acercate.png" 
-                      alt="Habla claro" 
-                      className="w-full h-full object-cover rounded-xl"
-                    />
-                  </div>
-                  <div className="flex flex-col">
-                    <h4 className="text-base font-extrabold text-[#0F2942]">
-                      3 Instrucciones Claras
-                    </h4>
-                    <p className="text-xs text-slate-500 font-medium line-clamp-1">
-                      Acércate a su altura y pide una sola acción.
-                    </p>
-                  </div>
-                </div>
-
-                <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold">
+                <span className="text-xs font-black text-[#0F2942]">
+                  Tu práctica pendiente: Da una instrucción clara
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">
                   Pendiente
                 </span>
               </div>
 
-              {/* Grid 2 columnas: Duración y Momento */}
-              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase">Duración</span>
-                    <span className="text-xs font-extrabold text-slate-800">
-                      {selectedDuration === '2min' ? '2 minutos' : '5 minutos'}
-                    </span>
-                  </div>
+              <div className="flex items-center gap-4 text-xs text-slate-500 font-semibold">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-teal-600" />
+                  <span>{selectedDuration === '2min' ? '2 minutos' : '5 minutos'}</span>
                 </div>
-
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
-                    <Sun className="w-4 h-4" />
-                  </div>
-                  <div className="flex flex-col">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase">Momento del día</span>
-                    <span className="text-xs font-extrabold text-slate-800 capitalize">
-                      {selectedMoment === 'despues' ? 'Por definir' : selectedMoment}
-                    </span>
-                  </div>
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="w-4 h-4 text-teal-600" />
+                  <span>
+                    {selectedMoment === 'manana' ? 'Mañana' 
+                    : selectedMoment === 'tarde' ? 'Tarde' 
+                    : selectedMoment === 'noche' ? 'Noche' 
+                    : 'Por definir'}
+                  </span>
                 </div>
               </div>
+
+              <p className="text-xs text-slate-600 font-medium leading-relaxed border-t border-slate-100 pt-3">
+                Acércate, habla con calma y pide una sola acción concreta. Dale tiempo para responder y reconoce cuando lo haga.
+              </p>
             </div>
 
-            {/* Botones Finales */}
             <div className="flex flex-col gap-2.5 mt-2">
               <button
                 onClick={onGoToPlan}
-                className="w-full bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
                 <span>Ir a Mi plan</span>
                 <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -1154,14 +862,15 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
 
               <button
                 onClick={onComplete}
-                className="w-full bg-white hover:bg-slate-50 border-2 border-amber-500 active:scale-[0.99] text-amber-600 font-extrabold text-base py-3.5 px-6 rounded-full flex items-center justify-center gap-2 transition-all cursor-pointer"
+                className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm py-3.5 px-6 rounded-full transition-all cursor-pointer"
               >
-                <span>Seguir aprendiendo</span>
+                Seguir aprendiendo
               </button>
             </div>
           </div>
         )}
-      </div>
+
+      </main>
     </div>
   );
 }

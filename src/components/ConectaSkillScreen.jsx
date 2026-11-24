@@ -121,9 +121,9 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
       image: '/conecta/practica_bloques.png',
       question: '¿Qué podrías decir para acompañar su juego?',
       options: [
-        { id: 'a', text: 'A. Pon ese bloque aquí.', isCorrect: false, feedback: 'Le estás indicando dónde ponerlo. Prueba comentar lo que está haciendo.' },
-        { id: 'b', text: 'B. Estás poniendo un bloque sobre otro.', isCorrect: true, feedback: '¡Muy bien! Comentaste lo que hace sin cambiar su juego.' },
-        { id: 'c', text: 'C. Haz una torre más alta.', isCorrect: false, feedback: 'Así le estás diciendo cómo jugar. Prueba observar lo que está haciendo.' }
+        { id: 'a', text: 'A. Pon ese bloque arriba.', isCorrect: false, feedback: 'Le estás indicando dónde colocarlo. Prueba observar cómo está construyendo.' },
+        { id: 'b', text: 'B. Estás poniendo un bloque encima de otro.', isCorrect: true, feedback: '¡Muy bien! Describiste lo que hace sin cambiar su construcción.' },
+        { id: 'c', text: 'C. Haz una torre más alta.', isCorrect: false, feedback: 'Estás proponiendo una meta nueva. En este momento buscamos seguir su iniciativa.' }
       ]
     },
     carros: {
@@ -263,7 +263,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 ¿Por qué es importante?
               </h2>
               <p className="text-sm font-medium text-slate-700 leading-relaxed">
-                Cuando dejas que tu hijo dirija el juego, le demuestras que te interesa lo que hace. Jugar juntos fortalece su vínculo.
+                Cuando dejas que tu hijo dirija el juego, le demuestras que te interesa lo que hace. Jugar juntos, prestándole atención y siguiendo sus ideas, fortalece su vínculo.
               </p>
             </div>
 
@@ -292,7 +292,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             {/* Subtítulo */}
             <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Observa esta situación. Fíjate en lo que hace el adulto y cómo puede influir en el juego de su hijo.
+              Mira lo que pasa mientras juegan.
             </p>
 
             {/* Ilustración de la situación con diálogo */}
@@ -344,7 +344,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             {/* Pregunta */}
             <p className="text-sm font-medium text-slate-800 leading-snug">
-              Tu hijo está construyendo una torre con bloques. <span className="font-extrabold">¿Qué harías?</span>
+              Tu hijo construye una torre. <span className="font-extrabold">¿Qué harías?</span>
             </p>
 
             {/* Ilustración de situación */}
@@ -378,7 +378,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </div>
 
                 <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  A. Le digo cómo hacerla más alta.
+                  A. “Haz una torre más alta”.
                 </span>
               </button>
 
@@ -402,7 +402,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </div>
 
                 <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  B. Observo y digo: “¡Estás construyendo una torre!”.
+                  B. “Estás poniendo un bloque sobre otro”.
                 </span>
               </button>
 
@@ -426,7 +426,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </div>
 
                 <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  C. Le pregunto qué colores está usando.
+                  C. “¿Qué colores estás usando?”.
                 </span>
               </button>
             </div>
@@ -451,9 +451,9 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                     {step2Selection === 'b' ? '¡Eso es!' : '¡Probemos otra forma!'}
                   </h4>
                   <p className="text-xs font-medium text-slate-700 leading-relaxed">
-                    {step2Selection === 'b' && '¡Eso es! Estás mostrando interés sin dirigir el juego.'}
-                    {step2Selection === 'a' && 'Cuando le dices cómo hacer la torre, terminas dirigiendo su juego. Aunque quieres ayudar, es mejor dejar que él decida cómo construirla.'}
-                    {step2Selection === 'c' && 'Preguntar no está mal. Ahora practica comentar lo que hace, sin convertir el juego en preguntas.'}
+                    {step2Selection === 'b' && '“¡Eso es! Estás mostrando interés sin dirigir el juego”.'}
+                    {step2Selection === 'a' && '“En este momento buscamos seguir su juego, no enseñarle cómo hacerlo”.'}
+                    {step2Selection === 'c' && '“Preguntar no está mal. Ahora practica comentar lo que hace, sin convertir el juego en preguntas”.'}
                   </p>
                 </div>
               </div>
@@ -499,39 +499,25 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             {/* Subtítulo */}
             <p className="text-sm font-medium text-slate-700 leading-relaxed">
-              Observa dos ejemplos de cómo acompañar el juego de tu hijo sin dirigirlo.
+              Mira cómo acompaña sin dirigir.
             </p>
 
             {/* Viñeta 1 */}
-            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40 group">
+            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
               <img 
                 src="/conecta/demo_panel_1.png" 
                 alt="Ejemplo 1: Estás poniendo un bloque sobre otro" 
                 className="w-full h-auto object-cover"
               />
-              <button
-                onClick={() => playSampleAudio(1, "¡Estás poniendo un bloque sobre otro!")}
-                className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-[#00A896] hover:bg-[#009282] text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                aria-label="Escuchar ejemplo 1"
-              >
-                <Play className={`w-5 h-5 ${activeAudioPanel === 1 ? 'animate-pulse' : ''}`} fill="currentColor" />
-              </button>
             </div>
 
             {/* Viñeta 2 */}
-            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40 group">
+            <div className="relative rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-amber-50/40">
               <img 
                 src="/conecta/demo_panel_2.png" 
                 alt="Ejemplo 2: Gracias, voy a ponerlo contigo" 
                 className="w-full h-auto object-cover"
               />
-              <button
-                onClick={() => playSampleAudio(2, "Gracias, voy a ponerlo contigo.")}
-                className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-[#00A896] hover:bg-[#009282] text-white flex items-center justify-center shadow-md active:scale-95 transition-all cursor-pointer"
-                aria-label="Escuchar ejemplo 2"
-              >
-                <Play className={`w-5 h-5 ${activeAudioPanel === 2 ? 'animate-pulse' : ''}`} fill="currentColor" />
-              </button>
             </div>
 
             {/* Mensaje del coach */}
@@ -760,8 +746,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_observa.png" 
                   alt="Observa" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Observa</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Mira con interés lo que está haciendo.
+                </p>
               </div>
 
               {/* Describe */}
@@ -769,8 +759,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_describe.png" 
                   alt="Describe" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Describe</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Comenta lo que hace tu hijo sin decirle cómo debe jugar.
+                </p>
               </div>
 
               {/* Imita */}
@@ -778,8 +772,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_imita.png" 
                   alt="Imita" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Imita</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Haz algo parecido a lo que él hace.
+                </p>
               </div>
 
               {/* Responde */}
@@ -787,8 +785,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_responde.png" 
                   alt="Responde" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Responde</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Si te invita, participa siguiendo su idea.
+                </p>
               </div>
             </div>
 
@@ -843,8 +845,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_ordenes.png" 
                   alt="Órdenes" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Órdenes</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Decirle todo el tiempo qué hacer.
+                </p>
               </div>
 
               {/* Preguntas */}
@@ -852,8 +858,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_preguntas.png" 
                   alt="Preguntas" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Preguntas</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Hacer preguntas sin parar.
+                </p>
               </div>
 
               {/* Correcciones */}
@@ -861,8 +871,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_correcciones.png" 
                   alt="Correcciones" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Correcciones</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Corregir cómo debe jugar.
+                </p>
               </div>
 
               {/* Distracciones */}
@@ -870,8 +884,12 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <img 
                   src="/conecta/card_distracciones.png" 
                   alt="Distracciones" 
-                  className="w-full h-auto object-cover rounded-2xl mb-1" 
+                  className="w-full h-auto object-cover rounded-2xl mb-1.5" 
                 />
+                <span className="text-xs font-black text-[#0F2942]">Distracciones</span>
+                <p className="text-[11px] text-slate-600 font-medium leading-tight mt-0.5">
+                  Mirar el celular mientras juegan.
+                </p>
               </div>
             </div>
 
@@ -933,9 +951,17 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                     {selectedDuration === '2min' ? '2' : '5'} minutos juntos
                   </h3>
                   <p className="text-xs sm:text-sm font-medium text-slate-700 mt-0.5">
-                    Deja que tu hijo escoja un juego seguro. Acompáñalo sin dirigir.
+                    Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.
                   </p>
                 </div>
+              </div>
+
+              {/* Recordatorio antes de jugar */}
+              <div className="bg-white/80 rounded-2xl p-3 border border-teal-100 flex items-start gap-2.5">
+                <span className="text-base">💡</span>
+                <p className="text-xs text-slate-700 font-medium leading-relaxed">
+                  <span className="font-bold text-[#0F2942]">Antes de jugar:</span> Busca un momento sin interrupciones. Observa, comenta o imita lo que hace tu hijo y sigue su iniciativa.
+                </p>
               </div>
 
               <div className="w-full rounded-2xl overflow-hidden border border-white/60 shadow-xs">
@@ -1104,8 +1130,8 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                     <h4 className="text-base font-extrabold text-[#0F2942]">
                       {selectedDuration === '2min' ? '2' : '5'} minutos juntos
                     </h4>
-                    <p className="text-xs text-slate-500 font-medium line-clamp-1">
-                      Deja que tu hijo elija un juego seguro.
+                    <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
+                      Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.
                     </p>
                   </div>
                 </div>
