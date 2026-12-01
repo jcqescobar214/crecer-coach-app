@@ -1,44 +1,52 @@
 import React, { useState } from 'react';
-import { 
-  ChevronLeft, 
-  ArrowRight, 
-  Check, 
-  RotateCcw, 
-  Lightbulb, 
-  Clock, 
-  Calendar, 
-  Sun, 
-  Sunset, 
-  Moon, 
-  CheckCircle2, 
+import {
+  ChevronLeft,
+  ArrowRight,
+  Check,
+  RotateCcw,
+  Lightbulb,
+  Clock,
+  Calendar,
+  Sun,
+  Sunset,
+  Moon,
   Sparkles,
-  Award,
-  X
+  HandHelping,
+  Star,
+  TrendingUp,
+  Layers,
+  AlertTriangle,
+  FastForward,
+  Target,
+  UserCheck,
+  Shirt,
+  Footprints,
+  Droplets,
+  Utensils
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
-// Total de pasos del recorrido
 const TOTAL_DOTS = 9;
 
-export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
-  // Step index: 0 = Intro, 1 = Mira qué pasa, 2 = Elige, 3 = Mira cómo se hace, 
+export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan, initialStep = 0 }) {
+  // 0 = Inicio, 1 = Mira qué pasa, 2 = Elige, 3 = Mira cómo se hace,
   // 4 = Practica, 5 = Puedes decir o hacer, 6 = Evita, 7 = Pruébalo hoy, 8 = ¡Listo!
-  const [currentStep, setCurrentStep] = useState(0);
+  const [currentStep, setCurrentStep] = useState(initialStep);
 
-  // --- Step 2 (Elige) state ---
-  const [step2Selection, setStep2Selection] = useState(null); // 'a' | 'b' | 'c'
-  const [step2FeedbackVisible, setStep2FeedbackVisible] = useState(false);
+  // --- Paso 2 (Elige) ---
+  const [step2Selection, setStep2Selection] = useState(null);
+  const [step2Verified, setStep2Verified] = useState(false);
 
-  // --- Step 4 (Practica) state ---
+  // --- Paso 4 (Practica · 4 situaciones internas) ---
   const [activeActivity, setActiveActivity] = useState('vestirse');
   const [step4Selections, setStep4Selections] = useState({});
-  const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({});
+  const [step4Verified, setStep4Verified] = useState({});
+  const [step4Completed, setStep4Completed] = useState({});
 
-  // --- Step 7 (Pruébalo hoy) state ---
-  const [selectedDuration, setSelectedDuration] = useState('2min'); // '2min' | '5min'
-  const [selectedMoment, setSelectedMoment] = useState('tarde'); // 'manana' | 'tarde' | 'noche' | 'despues'
+  // --- Paso 7 (Pruébalo hoy) ---
+  const [selectedDuration, setSelectedDuration] = useState('2min');
+  const [selectedMoment, setSelectedMoment] = useState('tarde');
 
-  // Navigation handlers
   const handlePrev = () => {
     if (currentStep > 0) {
       setCurrentStep(prev => prev - 1);
@@ -48,6 +56,13 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
   };
 
   const handleNext = () => {
+    if (currentStep === 0) {
+      recordLearningStep('motiva', 'intro_revisada', 'revisado');
+    } else if (currentStep === 5) {
+      recordLearningStep('motiva', 'puedes_decir_hacer', 'revisado');
+    } else if (currentStep === 6) {
+      recordLearningStep('motiva', 'evita_conductas', 'revisado');
+    }
     if (currentStep < 8) {
       setCurrentStep(prev => prev + 1);
     } else {
@@ -55,73 +70,59 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     }
   };
 
-  // Step 2 selection handler
+  // Paso 2: Elige · guardar un bloque
+  const step2Options = [
+    {
+      id: 'a',
+      label: 'A',
+      text: 'Guarda todos los juguetes tú solo.',
+      isCorrect: false,
+      feedback: 'Probemos otra forma. Pedir toda la tarea desde el comienzo puede ser demasiado difícil. Empieza con un paso que sí pueda lograr.'
+    },
+    {
+      id: 'b',
+      label: 'B',
+      text: 'Empecemos poniendo este bloque en la caja. Si lo necesitas, te muestro cómo.',
+      isCorrect: true,
+      feedback: '¡Muy bien! Propusiste un paso que el niño puede intentar y ofreciste mostrarlo solo si lo necesita. Después de que ocurra el avance, reconócelo específicamente.'
+    },
+    {
+      id: 'c',
+      label: 'C',
+      text: 'Cuando aprendas a recoger todo, te felicito.',
+      isCorrect: false,
+      feedback: 'Probemos otra forma. No necesitas esperar a que termine toda la tarea. Reconoce los pequeños avances mientras aprende.'
+    }
+  ];
+
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
-    setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('motiva', 'elige_paso_pequeno', 'identificado');
-    } else {
-      recordLearningStep('motiva', 'elige_paso_pequeno', 'practicando');
-    }
+    setStep2Verified(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
+    const isCorrect = step2Selection === 'b';
+    setStep2Verified(true);
+    recordQuizAttempt('motiva', 'elige_guardar_bloque', step2Selection, isCorrect);
+    recordLearningStep('motiva', 'elige_paso_pequeno', isCorrect ? 'identificado' : 'practicando');
   };
 
   const handleRetryStep2 = () => {
     setStep2Selection(null);
-    setStep2FeedbackVisible(false);
+    setStep2Verified(false);
   };
 
-  // Step 4 selection handler
-  const handleSelectStep4 = (optionId) => {
-    setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
-    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    const isCorrect = (activeActivity === 'vestirse' && optionId === 'b') ||
-                      (activeActivity === 'zapatos' && optionId === 'b') ||
-                      (activeActivity === 'manos' && optionId === 'c') ||
-                      (activeActivity === 'mesa' && optionId === 'b');
-    if (isCorrect) {
-      recordLearningStep('motiva', `practica_${activeActivity}`, 'identificado');
-    } else {
-      recordLearningStep('motiva', `practica_${activeActivity}`, 'practicando');
-    }
-  };
+  // Paso 4: Practica · cuatro situaciones (secuencia fija B / B / C / B)
+  const activitiesOrder = ['vestirse', 'zapatos', 'manos', 'mesa'];
 
-  const handleRetryStep4 = () => {
-    setStep4Selections(prev => ({ ...prev, [activeActivity]: null }));
-    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: false }));
-  };
-
-  // Step 7 confirmation handler
-  const handleSaveMission = () => {
-    const habitData = {
-      id: 'motiva_mision_pequeno_paso',
-      habitKey: 'motiva_mision_pequeno_paso',
-      skillId: 'motiva',
-      title: 'Un pequeño paso',
-      skillTitle: 'Motiva',
-      description: 'Elige algo que tu hijo esté aprendiendo. Prepara lo necesario, acércate y dale una instrucción clara y concreta, pidiéndole una sola acción que pueda realizar. Ayúdalo si lo necesita y reconoce de inmediato su avance.',
-      duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
-      durationMinutes: selectedDuration === '2min' ? 2 : 5,
-      timeOfDay: selectedMoment === 'manana' ? 'Mañana' 
-                : selectedMoment === 'tarde' ? 'Tarde' 
-                : selectedMoment === 'noche' ? 'Noche' 
-                : 'Elegir después',
-      status: 'Pendiente',
-      icon: '/motiva/illustration_mision.png'
-    };
-    savePlanHabit(habitData);
-    recordLearningStep('motiva', 'mision_programada', 'completado');
-    setCurrentStep(8); // Ir a pantalla ¡Listo!
-  };
-
-  // Datos para Paso 4: Practica
   const activitiesData = {
     vestirse: {
-      name: 'Subir el cierre',
-      icon: '/motiva/tab_vestirse.png',
-      image: '/motiva/practica_vestirse.png',
-      sceneDescription: 'Ya logra subir un poco el cierre de su chaqueta varias veces.',
-      question: '¿Qué harías para ayudarlo a avanzar?',
+      name: 'Vestirse (cierre)',
+      tabLabel: 'Cierre',
+      icon: Shirt,
+      sceneDescription: 'La mamá sostiene la base del cierre de una chaqueta ya enganchada. El niño ha logrado subir el deslizador unos pocos centímetros en varias oportunidades, sin dificultad.',
+      question: 'Ya logra subir un poco el cierre de su chaqueta varias veces. ¿Qué harías para ayudarlo a avanzar?',
       options: [
         {
           id: 'a',
@@ -148,10 +149,10 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     },
     zapatos: {
       name: 'Ponerse los zapatos',
-      icon: '/motiva/tab_zapatos.png',
-      image: '/motiva/practica_zapatos.png',
-      sceneDescription: 'Antes de salir, el niño ya introduce el pie en el zapato, pero necesita que la mamá sostenga la abertura para terminar de acomodarlo.',
-      question: '¿Cómo podrías acompañarlo para que practique la parte que ya puede hacer?',
+      tabLabel: 'Zapatos',
+      icon: Footprints,
+      sceneDescription: 'Al prepararse para salir, el niño ya introduce el pie en el zapato mientras la mamá sostiene la abertura; lo ha conseguido en varias oportunidades.',
+      question: 'Ya mete el pie mientras sostienes el zapato. Lo ha logrado varias veces. ¿Qué harías para ayudarlo a avanzar sin retirarle la ayuda de golpe?',
       options: [
         {
           id: 'a',
@@ -163,25 +164,25 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         {
           id: 'b',
           label: 'B',
-          text: 'Mete el pie como ya sabes; yo sostengo el zapato para ayudarte.',
+          text: 'Hoy prueba meter el pie mientras sostengo un poco menos el zapato; si te cuesta, vuelvo a ayudarte.',
           isCorrect: true,
-          feedback: '¡Muy bien! Dejaste que realizara la parte aprendida y ofreciste la ayuda necesaria para continuar.'
+          feedback: '¡Muy bien! Propusiste un cambio gradual después de varios intentos y mantuviste la ayuda disponible. Reconoce el avance si ocurre; si no, conserva el apoyo que necesita.'
         },
         {
           id: 'c',
           label: 'C',
-          text: 'Hazlo todo solo; ya no necesitas ayuda.',
+          text: 'Ahora ponte ambos zapatos completamente solo, sin ayuda.',
           isCorrect: false,
-          feedback: 'Probemos otra forma. Retirar la ayuda antes de tiempo puede dificultar el aprendizaje. Ajústala a lo que todavía necesita.'
+          feedback: 'Probemos otra forma. Exigir toda la secuencia de inmediato puede ser demasiado difícil. Cambia una condición pequeña y conserva la ayuda necesaria.'
         }
       ]
     },
     manos: {
       name: 'Lavarse las manos',
-      icon: '/motiva/tab_manos.png',
-      image: '/motiva/practica_manos.png',
-      sceneDescription: 'El niño ya sabe abrir el grifo y mojarse las manos con supervisión. Ahora está aprendiendo a ponerse jabón y frotarlas.',
-      question: '¿Qué harías para enseñarle el siguiente paso?',
+      tabLabel: 'Manos',
+      icon: Droplets,
+      sceneDescription: 'Frente al lavamanos, el niño ya abre el grifo y moja sus manos con supervisión. Ahora está comenzando a ponerse el jabón.',
+      question: 'Ya sabe mojarse las manos y está comenzando a ponerse el jabón. ¿Qué harías para ayudarlo a adquirir el paso nuevo?',
       options: [
         {
           id: 'a',
@@ -200,55 +201,103 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         {
           id: 'c',
           label: 'C',
-          text: 'Ahora ponemos jabón. Mira cómo froto mis manos y luego inténtalo tú.',
+          text: 'Mira cómo pongo una vez el jabón. Ahora inténtalo tú; si te cuesta, te ayudo. Cuando consigas ponerlo, reconoceré ese paso.',
           isCorrect: true,
-          feedback: '¡Muy bien! Mostraste el siguiente paso y le diste la oportunidad de practicarlo antes de avanzar en la secuencia.'
+          feedback: '¡Muy bien! Mostraste un paso nuevo, ofreciste una oportunidad real y prevés reconocerlo cuando ocurra. Repite ese paso antes de añadir otros; modelar y enseñar una secuencia no es por sí mismo moldeamiento.'
         }
       ]
     },
     mesa: {
-      name: 'Poner la mesa',
-      icon: '/motiva/tab_mesa.png',
-      image: '/motiva/practica_mesa.png',
-      sceneDescription: 'La mamá le pidió al niño poner dos servilletas sobre la mesa. El niño lleva una y la deja en su lugar.',
-      question: '¿Cómo responderías a ese primer logro?',
+      name: 'Ayudar a poner la mesa',
+      tabLabel: 'Mesa',
+      icon: Utensils,
+      sceneDescription: 'En la mesa familiar, el niño ya puede colocar UNA servilleta; cuando intenta llevar una segunda, a veces necesita ayuda.',
+      question: 'Tu hijo colocó una servilleta. Ya lo ha conseguido varias veces; ¿qué dirías ahora y qué propondrías en otra oportunidad?',
       options: [
         {
           id: 'a',
           label: 'A',
           text: 'Te falta otra servilleta. Todavía no has terminado.',
           isCorrect: false,
-          feedback: 'Probemos otra forma. Señalaste lo que falta sin reconocer la acción que ya consiguió. Refuerza el avance concreto.'
+          feedback: 'Probemos otra forma. Señalaste lo que falta sin reconocer el paso conseguido. Describe la conducta observada y deja el aumento de dificultad para otra oportunidad.'
         },
         {
           id: 'b',
           label: 'B',
-          text: '¡Muy bien! Pusiste una servilleta en la mesa. Ahora vamos con la otra.',
+          text: '¡Pusiste la servilleta en la mesa! Como ya puedes hacerlo, otro día intentaremos poner dos.',
           isCorrect: true,
-          feedback: '¡Muy bien! Reconociste de inmediato la acción lograda y luego propusiste continuar con el siguiente paso.'
+          feedback: '¡Muy bien! Reconociste la acción observada y propusiste un avance pequeño para una oportunidad posterior, después de respuestas consistentes.'
         },
         {
           id: 'c',
           label: 'C',
           text: 'Te felicito cuando pongas toda la mesa.',
           isCorrect: false,
-          feedback: 'Probemos otra forma. No necesitas esperar al resultado completo. Reconoce también las aproximaciones que van acercándolo a la meta.'
+          feedback: 'Probemos otra forma. Esperar que ponga toda la mesa omite los avances intermedios; reconoce el paso observado y aumenta el criterio poco a poco.'
         }
       ]
     }
   };
 
-  const allPracticeCompleted = 
-    step4Selections['vestirse'] === 'b' &&
-    step4Selections['zapatos'] === 'b' &&
-    step4Selections['manos'] === 'c' &&
-    step4Selections['mesa'] === 'b';
+  const handleSelectStep4 = (optionId) => {
+    setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
+    setStep4Verified(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const handleVerifyStep4 = () => {
+    const sel = step4Selections[activeActivity];
+    if (!sel) return;
+    const act = activitiesData[activeActivity];
+    const opt = act.options.find(o => o.id === sel);
+    const isCorrect = Boolean(opt?.isCorrect);
+    setStep4Verified(prev => ({ ...prev, [activeActivity]: true }));
+    recordQuizAttempt('motiva', `practica_${activeActivity}`, sel, isCorrect);
+    recordLearningStep('motiva', `practica_${activeActivity}`, isCorrect ? 'identificado' : 'practicando');
+    if (isCorrect) {
+      setStep4Completed(prev => ({ ...prev, [activeActivity]: true }));
+    }
+  };
+
+  const handleRetryStep4 = () => {
+    setStep4Selections(prev => ({ ...prev, [activeActivity]: null }));
+    setStep4Verified(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const allPracticeCompleted = activitiesOrder.every(id => Boolean(step4Completed[id]));
+
+  // Paso 7: Guardar única misión acumulativa
+  const handleSaveMission = () => {
+    const habitData = {
+      id: 'motiva_mision_pequeno_paso',
+      habitKey: 'motiva_mision_pequeno_paso',
+      skillId: 'motiva',
+      title: 'Un pequeño paso, integrando lo aprendido.',
+      skillTitle: 'Motiva',
+      description: 'Elige una conducta que tu hijo está aprendiendo y, en UNA situación cotidiana, proponle un paso que pueda intentar. Recupera las herramientas que necesites: comparte una interacción positiva si es pertinente, prepara el ambiente, da una instrucción concreta y muestra cómo empezar solo si hace falta. Ofrécele ayuda ajustada, permite que lo intente y reconoce de inmediato cualquier avance observado. No tienes que utilizar todas las habilidades anteriores ni completar toda la tarea.',
+      duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
+      durationMinutes: selectedDuration === '2min' ? 2 : 5,
+      timeOfDay: selectedMoment === 'manana' ? 'Mañana'
+        : selectedMoment === 'tarde' ? 'Tarde'
+        : selectedMoment === 'noche' ? 'Noche'
+        : 'Elegir después',
+      status: 'Pendiente',
+      icon: '/conecta/sprout_logo.png'
+    };
+    savePlanHabit(habitData);
+    recordLearningStep('motiva', 'mision_programada', 'completado');
+    setCurrentStep(8);
+  };
+
+  const momentLabel = selectedMoment === 'manana' ? 'Mañana'
+    : selectedMoment === 'tarde' ? 'Tarde'
+    : selectedMoment === 'noche' ? 'Noche'
+    : 'Elegir después';
 
   return (
     <div className="flex flex-col bg-slate-50 min-h-screen w-full relative pb-16">
-      {/* Header fijo superior con botón atrás, badge y barra de progreso */}
+      {/* Header fijo superior unificado CRECER */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-3 flex items-center justify-between">
-        <button 
+        <button
           onClick={handlePrev}
           className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-all cursor-pointer"
           aria-label="Volver"
@@ -258,17 +307,17 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
         <div className="flex flex-col items-center">
           <span className="text-xs font-black tracking-wider uppercase text-[#00A896]">
-            Habilidad 5 de 9 · Motiva
+            Habilidad 6 de 10 · Motiva
           </span>
           <div className="flex items-center gap-1.5 mt-1">
             {Array.from({ length: TOTAL_DOTS }).map((_, idx) => (
               <span
                 key={idx}
                 className={`h-1.5 rounded-full transition-all duration-300 ${
-                  idx === currentStep 
-                    ? 'w-6 bg-[#00A896]' 
-                    : idx < currentStep 
-                      ? 'w-2 bg-[#00A896]/40' 
+                  idx === currentStep
+                    ? 'w-6 bg-[#00A896]'
+                    : idx < currentStep
+                      ? 'w-2 bg-[#00A896]/40'
                       : 'w-2 bg-slate-200'
                 }`}
               />
@@ -276,20 +325,24 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
           </div>
         </div>
 
-        <div className="w-10 h-10" />
+        <div className="w-10 h-10 flex items-center justify-center">
+          <img src="/conecta/sprout_logo.png" alt="CRECER" className="w-7 h-7 object-contain" />
+        </div>
       </header>
 
-      {/* Contenido principal con ancho controlado */}
       <main className="max-w-md mx-auto w-full px-4 pt-4 flex-1 flex flex-col">
         {/* ========================================================= */}
-        {/* PASO 0: ¿POR QUÉ ES IMPORTANTE? */}
+        {/* PASO 0: INICIO */}
         {/* ========================================================= */}
         {currentStep === 0 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
             <div className="space-y-4">
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-3xl p-5 text-center shadow-xs">
+                <div className="w-14 h-14 rounded-2xl bg-white border border-[#B2EBF2] flex items-center justify-center mx-auto mb-3 shadow-xs">
+                  <TrendingUp className="w-7 h-7 text-[#00A896]" />
+                </div>
                 <span className="inline-block bg-[#00A896] text-white text-[11px] font-black tracking-wider uppercase px-3 py-1 rounded-full mb-3">
-                  ¿Por qué es importante?
+                  Habilidad 6 de 10
                 </span>
                 <h1 className="text-2xl font-black text-[#0F2942] tracking-tight mb-1">
                   Motiva
@@ -302,36 +355,31 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </p>
               </div>
 
-              <div className="rounded-3xl overflow-hidden border border-slate-100 shadow-sm bg-white">
-                <img 
-                  src="/motiva/illustration_intro.png" 
-                  alt="Madre animando a su hijo con bloques" 
-                  className="w-full h-auto object-cover max-h-72 mx-auto"
-                />
-              </div>
-
-              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs space-y-2">
+              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs space-y-2.5">
                 <h3 className="text-xs font-extrabold text-[#0F2942] uppercase tracking-wider">
                   ¿Qué aprenderás?
                 </h3>
-                <ul className="text-xs text-slate-700 space-y-1.5 leading-relaxed">
+                <ul className="text-xs text-slate-700 space-y-2 leading-relaxed">
                   <li className="flex items-start gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#00A896] shrink-0 mt-1.5" />
-                    <span>Elegir un primer paso que tu hijo pueda realizar.</span>
+                    <span>Elegir una conducta y un paso que tu hijo pueda intentar.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#00A896] shrink-0 mt-1.5" />
-                    <span>Mostrarle cómo hacerlo y ofrecerle la ayuda necesaria.</span>
+                    <span>Preparar una oportunidad y ayudar o mostrar cómo hacerlo si hace falta.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#00A896] shrink-0 mt-1.5" />
-                    <span>Reconocer de inmediato sus pequeños avances.</span>
+                    <span>Reconocer lo que realmente consiga.</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#00A896] shrink-0 mt-1.5" />
-                    <span>Aumentar poco a poco la dificultad cuando consiga el paso varias veces.</span>
+                    <span>Repetir y ajustar poco a poco el paso según su respuesta.</span>
                   </li>
                 </ul>
+                <p className="text-[11px] font-semibold text-slate-500 pt-1 border-t border-slate-100">
+                  No necesitas aplicar todas las habilidades anteriores en cada ocasión.
+                </p>
               </div>
             </div>
 
@@ -340,7 +388,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 onClick={handleNext}
                 className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
-                <span>¡Vamos a empezar!</span>
+                <span>Comenzar</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </div>
@@ -362,14 +410,17 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </span>
               </div>
 
-              <div className="rounded-3xl overflow-hidden border border-slate-100 shadow-sm bg-white">
-                <img 
-                  src="/motiva/illustration_mira.png" 
-                  alt="Madre pidiendo recoger muchos juguetes a la vez" 
-                  className="w-full h-auto object-cover max-h-64 mx-auto"
-                />
-                <div className="p-4 bg-slate-50/60 border-t border-slate-100 text-xs text-slate-600 italic">
-                  La mamá pide recoger muchos juguetes a la vez. El niño se queda quieto ante la cantidad, abrumado por la tarea completa.
+              <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-3">
+                <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span className="text-xs font-black text-[#0F2942]">
+                      Mira lo que pasa cuando pedimos demasiado de una vez.
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    La mamá pide recoger muchos juguetes a la vez. El niño se queda quieto ante la cantidad, con expresión de duda o frustración leve.
+                  </p>
                 </div>
               </div>
 
@@ -396,7 +447,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         )}
 
         {/* ========================================================= */}
-        {/* PASO 2: ELIGE */}
+        {/* PASO 2: ELIGE · GUARDAR UN BLOQUE */}
         {/* ========================================================= */}
         {currentStep === 2 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
@@ -410,62 +461,40 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </span>
               </div>
 
-              <div className="rounded-3xl overflow-hidden border border-slate-100 shadow-sm bg-white">
-                <img 
-                  src="/motiva/illustration_elige.png" 
-                  alt="Madre e hijo con juguetes" 
-                  className="w-full h-auto object-cover max-h-56 mx-auto"
-                />
-              </div>
-
-              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs">
-                <p className="text-sm font-extrabold text-[#0F2942]">
-                  Tu hijo todavía está aprendiendo a guardar sus juguetes. ¿Qué harías para ayudarlo a comenzar?
+              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs space-y-2">
+                <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#00A896] bg-[#EBF7F5] px-2.5 py-0.5 rounded-full">
+                  Guardar un bloque
+                </span>
+                <p className="text-sm font-extrabold text-[#0F2942] leading-snug">
+                  Tu hijo todavía está aprendiendo a guardar sus juguetes; algunos días puede guardar uno cuando le acercas la caja. ¿Qué harías para ayudarlo a comenzar?
                 </p>
               </div>
 
-              {/* Opciones A, B, C */}
               <div className="space-y-2.5">
-                {[
-                  {
-                    id: 'a',
-                    label: 'A',
-                    text: 'Guarda todos los juguetes tú solo.',
-                    isCorrect: false,
-                    feedback: 'Probemos otra forma. Pedir toda la tarea desde el comienzo puede ser demasiado difícil. Empieza con un paso que sí pueda lograr.'
-                  },
-                  {
-                    id: 'b',
-                    label: 'B',
-                    text: 'Empecemos guardando estos dos bloques. Yo te ayudo.',
-                    isCorrect: true,
-                    feedback: '¡Muy bien! Elegiste un primer paso posible y ofreciste ayuda para comenzar.'
-                  },
-                  {
-                    id: 'c',
-                    label: 'C',
-                    text: 'Cuando aprendas a recoger todo, te felicito.',
-                    isCorrect: false,
-                    feedback: 'Probemos otra forma. No necesitas esperar a que termine toda la tarea. Reconoce los pequeños avances mientras aprende.'
-                  }
-                ].map((option) => {
+                {step2Options.map((option) => {
                   const isSelected = step2Selection === option.id;
+                  const showResult = isSelected && step2Verified;
                   return (
                     <div key={option.id} className="space-y-2">
                       <button
+                        type="button"
                         onClick={() => handleSelectStep2(option.id)}
                         className={`w-full p-4 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
-                          isSelected
+                          showResult
                             ? option.isCorrect
                               ? 'bg-emerald-50/80 border-emerald-400 shadow-xs'
                               : 'bg-amber-50/80 border-amber-300 shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-slate-300'
+                            : isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                          isSelected
+                          showResult
                             ? option.isCorrect ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'
-                            : 'bg-slate-100 text-slate-700'
+                            : isSelected
+                              ? 'bg-[#00A896] text-white'
+                              : 'bg-slate-100 text-slate-700'
                         }`}>
                           {option.label}
                         </span>
@@ -474,15 +503,12 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                         </span>
                       </button>
 
-                      {isSelected && step2FeedbackVisible && (
+                      {showResult && (
                         <div className={`p-4 rounded-2xl border text-xs leading-relaxed animate-fadeIn ${
-                          option.isCorrect 
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900' 
+                          option.isCorrect
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                             : 'bg-amber-50 border-amber-200 text-amber-900'
                         }`}>
-                          <div className="font-extrabold mb-1">
-                            {option.isCorrect ? '¡Muy bien!' : '¡Probemos otra forma!'}
-                          </div>
                           <div>{option.feedback}</div>
                         </div>
                       )}
@@ -493,28 +519,36 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             </div>
 
             <div className="pt-6">
-              {step2Selection === 'b' ? (
+              {!step2Verified ? (
                 <button
+                  type="button"
+                  disabled={!step2Selection}
+                  onClick={handleVerifyStep2}
+                  className={`w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all ${
+                    step2Selection
+                      ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white shadow-sm cursor-pointer'
+                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>Ver mi respuesta</span>
+                </button>
+              ) : step2Selection === 'b' ? (
+                <button
+                  type="button"
                   onClick={handleNext}
                   className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                 >
                   <span>Continuar</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
-              ) : step2Selection ? (
+              ) : (
                 <button
+                  type="button"
                   onClick={handleRetryStep2}
                   className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-5 h-5" />
                   <span>Intentar otra vez</span>
-                </button>
-              ) : (
-                <button
-                  disabled
-                  className="w-full bg-slate-200 text-slate-400 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 cursor-not-allowed"
-                >
-                  <span>Elige una opción</span>
                 </button>
               )}
             </div>
@@ -522,7 +556,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         )}
 
         {/* ========================================================= */}
-        {/* PASO 3: MIRA CÓMO SE HACE */}
+        {/* PASO 3: MIRA CÓMO SE HACE (1 → 2 BLOQUES EN OTRA OPORTUNIDAD) */}
         {/* ========================================================= */}
         {currentStep === 3 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
@@ -536,43 +570,54 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </span>
               </div>
 
-              {/* Escena 1: Comienza y reconoce */}
+              {/* Escena 1 */}
               <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-xs">
-                <div className="p-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
+                <div className="p-3.5 bg-[#EBF7F5]/70 border-b border-[#B2EBF2]/60 flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-[#00A896] text-white text-[11px] font-black flex items-center justify-center">
                     1
                   </span>
                   <h3 className="text-xs font-extrabold text-[#0F2942]">
-                    Escena 1. Comienza y reconoce
+                    Escena 1 · Momento inicial (1 bloque)
                   </h3>
                 </div>
-                <img 
-                  src="/motiva/demo_panel_1.png" 
-                  alt="Madre acercando la caja y señalando dos bloques" 
-                  className="w-full h-auto object-cover max-h-48 mx-auto"
-                />
-                <div className="p-3 text-xs text-slate-700 leading-relaxed">
-                  Mamá acerca la caja y señala dos bloques: «Empecemos con estos dos. Te acompaño». Cuando el niño los guarda: «¡Muy bien! Guardaste los dos bloques».
+                <div className="p-4 text-xs text-slate-700 leading-relaxed space-y-2">
+                  <p>
+                    El adulto acerca la caja y señala <span className="font-bold text-[#0F2942]">UN bloque</span>: «Comencemos con este bloque». Si el niño necesita una demostración, muestra una vez cómo hacerlo y le da su turno.
+                  </p>
+                  <p className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-xl p-2.5 text-[#0F2942] font-semibold">
+                    Cuando el niño lo coloca: «¡Pusiste el bloque en la caja!».
+                  </p>
+                  <p className="text-slate-600">
+                    Si no lo consigue, ajusta el paso o la ayuda sin afirmar logro.
+                  </p>
                 </div>
               </div>
 
-              {/* Escena 2: Avanza poco a poco */}
+              {/* Escena 2 */}
               <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-xs">
-                <div className="p-3 bg-slate-50 border-b border-slate-100 flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-[#00A896] text-white text-[11px] font-black flex items-center justify-center">
-                    2
+                <div className="p-3.5 bg-sky-50/70 border-b border-sky-100 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-[#00A896] text-white text-[11px] font-black flex items-center justify-center">
+                      2
+                    </span>
+                    <h3 className="text-xs font-extrabold text-[#0F2942]">
+                      Escena 2 · Avanza poco a poco (2 bloques)
+                    </h3>
+                  </div>
+                  <span className="text-[10px] font-extrabold text-[#00A896] bg-white border border-[#B2EBF2] px-2 py-0.5 rounded-full shrink-0">
+                    Después de varias oportunidades
                   </span>
-                  <h3 className="text-xs font-extrabold text-[#0F2942]">
-                    Escena 2. Avanza poco a poco
-                  </h3>
                 </div>
-                <img 
-                  src="/motiva/demo_panel_2.png" 
-                  alt="Madre proponiendo aumentar a tres bloques" 
-                  className="w-full h-auto object-cover max-h-48 mx-auto"
-                />
-                <div className="p-3 text-xs text-slate-700 leading-relaxed">
-                  Después de varias oportunidades en que el niño guarda dos bloques con facilidad: «¡Ya sabes guardar dos! Hoy intentemos guardar tres».
+                <div className="p-4 text-xs text-slate-700 leading-relaxed space-y-2">
+                  <p>
+                    En una oportunidad posterior, después de que el niño ha colocado un bloque en varias ocasiones:
+                  </p>
+                  <p className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-xl p-2.5 text-[#0F2942] font-semibold">
+                    «Ya has podido guardar uno varias veces. Hoy probemos con dos».
+                  </p>
+                  <p className="text-slate-600">
+                    Si dos resulta demasiado difícil, vuelve a uno o ajusta la ayuda; no aumentes automáticamente tras un único éxito.
+                  </p>
                 </div>
               </div>
 
@@ -580,8 +625,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-2xl p-3.5 flex items-start gap-2.5">
                 <Lightbulb className="w-4 h-4 text-[#00A896] shrink-0 mt-0.5" />
                 <p className="text-xs text-slate-800 leading-relaxed">
-                  <span className="font-extrabold text-[#00A896]">Recuerda: </span>
-                  Empieza con un paso que tu hijo pueda lograr. Reconoce sus avances y, cuando lo consiga varias veces, aumenta un poco el reto.
+                  Elige un paso que tu hijo pueda intentar, reconoce lo que realmente consigue y repite las oportunidades. Cuando el paso sea consistente, propone uno un poco más difícil; si todavía cuesta, mantén o simplifica el paso y ajusta tu ayuda.
                 </p>
               </div>
             </div>
@@ -599,39 +643,38 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         )}
 
         {/* ========================================================= */}
-        {/* PASO 4: PRACTICA (4 SITUACIONES) */}
+        {/* PASO 4: PRACTICA (4 SITUACIONES INTERNAS · B / B / C / B) */}
         {/* ========================================================= */}
         {currentStep === 4 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
             <div className="space-y-4">
-              <div className="flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
-                  4
-                </span>
-                <span className="text-xs font-black tracking-wider uppercase text-[#00A896]">
-                  Practica
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
+                    4
+                  </span>
+                  <span className="text-xs font-black tracking-wider uppercase text-[#00A896]">
+                    Practica
+                  </span>
+                </div>
+                <span className="text-[11px] font-bold text-slate-500">
+                  {activitiesOrder.filter(id => step4Completed[id]).length} de 4 completadas
                 </span>
               </div>
 
-              {/* Pestañas de las 4 situaciones */}
+              {/* Selector de 4 situaciones */}
               <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { id: 'vestirse', label: 'Cierre', icon: '/motiva/tab_vestirse.png' },
-                  { id: 'zapatos', label: 'Zapatos', icon: '/motiva/tab_zapatos.png' },
-                  { id: 'manos', label: 'Manos', icon: '/motiva/tab_manos.png' },
-                  { id: 'mesa', label: 'Mesa', icon: '/motiva/tab_mesa.png' }
-                ].map((tab) => {
-                  const isCurrent = activeActivity === tab.id;
-                  const isCompleted = 
-                    (tab.id === 'vestirse' && step4Selections['vestirse'] === 'b') ||
-                    (tab.id === 'zapatos' && step4Selections['zapatos'] === 'b') ||
-                    (tab.id === 'manos' && step4Selections['manos'] === 'c') ||
-                    (tab.id === 'mesa' && step4Selections['mesa'] === 'b');
+                {activitiesOrder.map((id) => {
+                  const tab = activitiesData[id];
+                  const Icon = tab.icon;
+                  const isCurrent = activeActivity === id;
+                  const isCompleted = Boolean(step4Completed[id]);
 
                   return (
                     <button
-                      key={tab.id}
-                      onClick={() => setActiveActivity(tab.id)}
+                      key={id}
+                      type="button"
+                      onClick={() => setActiveActivity(id)}
                       className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                         isCurrent
                           ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
@@ -640,65 +683,64 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                             : 'bg-white border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center bg-white p-0.5 border border-slate-100">
-                        <img src={tab.icon} alt={tab.label} className="w-full h-full object-contain" />
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                        isCurrent ? 'bg-[#00A896] text-white' : isCompleted ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                      }`}>
+                        {isCompleted ? <Check className="w-4 h-4 stroke-[3]" /> : <Icon className="w-4 h-4" />}
                       </div>
                       <span className="text-[10px] font-black text-[#0F2942] leading-tight">
-                        {tab.label}
+                        {tab.tabLabel}
                       </span>
-                      {isCompleted && (
-                        <Check className="w-3 h-3 text-emerald-600 stroke-[3]" />
-                      )}
                     </button>
                   );
                 })}
               </div>
 
-              {/* Detalle de la situación activa */}
+              {/* Situación activa */}
               {(() => {
                 const act = activitiesData[activeActivity];
                 const selectedOpt = step4Selections[activeActivity];
-                const feedbackShown = step4FeedbackVisible[activeActivity];
+                const isVerified = Boolean(step4Verified[activeActivity]);
 
                 return (
                   <div className="space-y-3">
-                    <div className="rounded-3xl overflow-hidden border border-slate-100 shadow-sm bg-white">
-                      <img 
-                        src={act.image} 
-                        alt={act.name} 
-                        className="w-full h-auto object-cover max-h-48 mx-auto"
-                      />
-                      <div className="p-3 bg-slate-50/60 border-t border-slate-100 text-xs text-slate-600">
+                    <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs space-y-2">
+                      <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-[#00A896] bg-[#EBF7F5] px-2.5 py-0.5 rounded-full">
+                        {act.name}
+                      </span>
+                      <p className="text-xs text-slate-600 leading-relaxed">
                         {act.sceneDescription}
-                      </div>
-                    </div>
-
-                    <div className="bg-white rounded-2xl p-3 border border-slate-100 shadow-xs">
-                      <p className="text-xs font-extrabold text-[#0F2942]">
+                      </p>
+                      <p className="text-sm font-extrabold text-[#0F2942] leading-snug pt-1">
                         {act.question}
                       </p>
                     </div>
 
-                    {/* Opciones */}
                     <div className="space-y-2">
                       {act.options.map((option) => {
                         const isSelected = selectedOpt === option.id;
+                        const showResult = isSelected && isVerified;
                         return (
                           <div key={option.id} className="space-y-1.5">
                             <button
+                              type="button"
                               onClick={() => handleSelectStep4(option.id)}
-                              className={`w-full p-3 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
-                                isSelected
+                              className={`w-full p-3.5 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                                showResult
                                   ? option.isCorrect
                                     ? 'bg-emerald-50 border-emerald-400 shadow-xs'
                                     : 'bg-amber-50 border-amber-300 shadow-xs'
-                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                                  : isSelected
+                                    ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
+                                    : 'bg-white border-slate-200 hover:border-slate-300'
                               }`}
                             >
                               <span className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                                isSelected
+                                showResult
                                   ? option.isCorrect ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'
-                                  : 'bg-slate-100 text-slate-700'
+                                  : isSelected
+                                    ? 'bg-[#00A896] text-white'
+                                    : 'bg-slate-100 text-slate-700'
                               }`}>
                                 {option.label}
                               </span>
@@ -707,15 +749,12 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                               </span>
                             </button>
 
-                            {isSelected && feedbackShown && (
-                              <div className={`p-3 rounded-xl border text-xs leading-relaxed animate-fadeIn ${
+                            {showResult && (
+                              <div className={`p-3.5 rounded-xl border text-xs leading-relaxed animate-fadeIn ${
                                 option.isCorrect
                                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                                   : 'bg-amber-50 border-amber-200 text-amber-900'
                               }`}>
-                                <div className="font-extrabold mb-0.5">
-                                  {option.isCorrect ? '¡Muy bien!' : 'Probemos otra forma'}
-                                </div>
                                 <div>{option.feedback}</div>
                               </div>
                             )}
@@ -729,71 +768,74 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             </div>
 
             <div className="pt-4 space-y-2">
-              {allPracticeCompleted ? (
-                <button
-                  onClick={handleNext}
-                  className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              ) : (
-                (() => {
-                  const selectedOpt = step4Selections[activeActivity];
-                  const isCurrentCorrect = 
-                    (activeActivity === 'vestirse' && selectedOpt === 'b') ||
-                    (activeActivity === 'zapatos' && selectedOpt === 'b') ||
-                    (activeActivity === 'manos' && selectedOpt === 'c') ||
-                    (activeActivity === 'mesa' && selectedOpt === 'b');
+              {(() => {
+                const act = activitiesData[activeActivity];
+                const selectedOpt = step4Selections[activeActivity];
+                const isVerified = Boolean(step4Verified[activeActivity]);
+                const selectedObj = act.options.find(o => o.id === selectedOpt);
+                const isCurrentCorrect = Boolean(isVerified && selectedObj?.isCorrect);
 
-                  if (isCurrentCorrect) {
-                    return (
-                      <button
-                        onClick={() => {
-                          const order = ['vestirse', 'zapatos', 'manos', 'mesa'];
-                          const nextIncomplete = order.find(id => {
-                            if (id === 'vestirse') return step4Selections[id] !== 'b';
-                            if (id === 'zapatos') return step4Selections[id] !== 'b';
-                            if (id === 'manos') return step4Selections[id] !== 'c';
-                            if (id === 'mesa') return step4Selections[id] !== 'b';
-                            return true;
-                          });
-                          if (nextIncomplete) {
-                            setActiveActivity(nextIncomplete);
-                          } else {
-                            handleNext();
-                          }
-                        }}
-                        className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                      >
-                        <span>Siguiente situación</span>
-                        <ArrowRight className="w-5 h-5" />
-                      </button>
-                    );
-                  }
-
-                  if (selectedOpt) {
-                    return (
-                      <button
-                        onClick={handleRetryStep4}
-                        className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
-                      >
-                        <RotateCcw className="w-5 h-5" />
-                        <span>Intentar otra vez</span>
-                      </button>
-                    );
-                  }
-
+                if (allPracticeCompleted && (isCurrentCorrect || step4Completed[activeActivity])) {
                   return (
                     <button
-                      disabled
-                      className="w-full bg-slate-200 text-slate-400 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 cursor-not-allowed"
+                      type="button"
+                      onClick={handleNext}
+                      className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
                     >
-                      <span>Elige una opción</span>
+                      <span>Continuar</span>
+                      <ArrowRight className="w-5 h-5" />
                     </button>
                   );
-                })()
-              )}
+                }
+
+                if (!isVerified) {
+                  return (
+                    <button
+                      type="button"
+                      disabled={!selectedOpt}
+                      onClick={handleVerifyStep4}
+                      className={`w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all ${
+                        selectedOpt
+                          ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white shadow-sm cursor-pointer'
+                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>Ver mi respuesta</span>
+                    </button>
+                  );
+                }
+
+                if (isCurrentCorrect) {
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextIncomplete = activitiesOrder.find(id => !step4Completed[id]);
+                        if (nextIncomplete) {
+                          setActiveActivity(nextIncomplete);
+                        } else {
+                          handleNext();
+                        }
+                      }}
+                      className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    >
+                      <span>Continuar</span>
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    type="button"
+                    onClick={handleRetryStep4}
+                    className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                  >
+                    <RotateCcw className="w-5 h-5" />
+                    <span>Intentar otra vez</span>
+                  </button>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -818,46 +860,49 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   {
                     title: 'Empieza pequeño',
                     desc: 'Elige un primer paso que tu hijo pueda lograr.',
-                    image: '/motiva/card_empieza_pequeno.png'
+                    icon: Sparkles
                   },
                   {
                     title: 'Acompaña',
                     desc: 'Muestra cómo hacerlo y ayúdalo solo en lo que necesita.',
-                    image: '/motiva/card_acompana.png'
+                    icon: HandHelping
                   },
                   {
                     title: 'Reconoce el avance',
                     desc: 'Reconoce enseguida lo que consiguió, aunque todavía no termine toda la tarea.',
-                    image: '/motiva/card_reconoce_avance.png'
+                    icon: Star
                   },
                   {
                     title: 'Avanza poco a poco',
                     desc: 'Cuando logre ese paso varias veces, propón uno un poco más difícil.',
-                    image: '/motiva/card_avanza_poco.png'
+                    icon: TrendingUp
                   }
-                ].map((card, idx) => (
-                  <div 
-                    key={idx}
-                    className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col items-center text-center space-y-2"
-                  >
-                    <div className="w-full rounded-2xl overflow-hidden bg-slate-50 border border-slate-100">
-                      <img src={card.image} alt={card.title} className="w-full h-28 object-contain" />
+                ].map((card, idx) => {
+                  const Icon = card.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col items-center text-center space-y-2"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-[#EBF7F5] border border-[#B2EBF2] flex items-center justify-center text-[#00A896]">
+                        <Icon className="w-6 h-6" />
+                      </div>
+                      <h3 className="text-xs font-black text-[#0F2942]">
+                        {card.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        {card.desc}
+                      </p>
                     </div>
-                    <h3 className="text-xs font-black text-[#0F2942]">
-                      {card.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-600 leading-tight">
-                      {card.desc}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-2xl p-3.5 flex items-start gap-2.5">
                 <Lightbulb className="w-4 h-4 text-[#00A896] shrink-0 mt-0.5" />
                 <p className="text-xs text-slate-800 leading-relaxed">
                   <span className="font-extrabold text-[#00A896]">Recuerda: </span>
-                  Si todavía no lo consigue, haz el paso más sencillo o muéstrale cómo empezar. Dale otra oportunidad de intentarlo.
+                  Si todavía no consigue el paso, comprueba que sea alcanzable, hazlo más sencillo o muéstrale cómo empezar si necesita un modelo. Dale una oportunidad real y reconoce solo el avance que ocurra.
                 </p>
               </div>
             </div>
@@ -894,39 +939,42 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   {
                     title: 'Exigir todo',
                     desc: 'Pedir la tarea completa cuando apenas está aprendiendo.',
-                    image: '/motiva/card_exigir_todo.png'
+                    icon: AlertTriangle
                   },
                   {
                     title: 'Avanzar demasiado rápido',
                     desc: 'Aumentar la dificultad antes de que domine el paso anterior.',
-                    image: '/motiva/card_avanzar_rapido.png'
+                    icon: FastForward
                   },
                   {
                     title: 'Esperar perfección',
                     desc: 'Reconocer solo cuando hace toda la actividad sin errores.',
-                    image: '/motiva/card_esperar_perfeccion.png'
+                    icon: Target
                   },
                   {
                     title: 'Hacerlo siempre por él',
                     desc: 'Quitarle la oportunidad de intentar un paso posible.',
-                    image: '/motiva/card_hacerlo_siempre.png'
+                    icon: UserCheck
                   }
-                ].map((card, idx) => (
-                  <div 
-                    key={idx}
-                    className="bg-white rounded-3xl p-3 border border-slate-100 shadow-xs flex flex-col items-center text-center space-y-2"
-                  >
-                    <div className="w-full rounded-2xl overflow-hidden bg-rose-50/40 border border-rose-100">
-                      <img src={card.image} alt={card.title} className="w-full h-28 object-contain" />
+                ].map((card, idx) => {
+                  const Icon = card.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col items-center text-center space-y-2"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-500">
+                        <Icon className="w-6 h-6" />
+                      </div>
+                      <h3 className="text-xs font-black text-[#0F2942]">
+                        {card.title}
+                      </h3>
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        {card.desc}
+                      </p>
                     </div>
-                    <h3 className="text-xs font-black text-[#0F2942]">
-                      {card.title}
-                    </h3>
-                    <p className="text-[11px] text-slate-600 leading-tight">
-                      {card.desc}
-                    </p>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-2xl p-3.5 flex items-start gap-2.5">
@@ -951,7 +999,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         )}
 
         {/* ========================================================= */}
-        {/* PASO 7: PRUÉBALO HOY */}
+        {/* PASO 7: PRUÉBALO HOY · ÚNICA MISIÓN ACUMULATIVA */}
         {/* ========================================================= */}
         {currentStep === 7 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
@@ -965,27 +1013,18 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </span>
               </div>
 
-              {/* Tarjeta de Misión */}
               <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs space-y-3">
                 <div className="flex items-center gap-2">
                   <span className="bg-[#00A896]/10 text-[#00A896] text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full">
                     Tu misión
                   </span>
                 </div>
-                <h2 className="text-lg font-black text-[#0F2942]">
-                  Un pequeño paso
+                <h2 className="text-lg font-black text-[#0F2942] leading-snug">
+                  Un pequeño paso, integrando lo aprendido.
                 </h2>
                 <p className="text-xs text-slate-700 leading-relaxed">
-                  Elige algo que tu hijo esté aprendiendo. Prepara lo necesario, acércate y dale una instrucción clara y concreta, pidiéndole una sola acción que pueda realizar. Ayúdalo si lo necesita y reconoce de inmediato su avance.
+                  Elige una conducta que tu hijo está aprendiendo y, en UNA situación cotidiana, proponle un paso que pueda intentar. Recupera las herramientas que necesites: comparte una interacción positiva si es pertinente, prepara el ambiente, da una instrucción concreta y muestra cómo empezar solo si hace falta. Ofrécele ayuda ajustada, permite que lo intente y reconoce de inmediato cualquier avance observado. No tienes que utilizar todas las habilidades anteriores ni completar toda la tarea.
                 </p>
-
-                <div className="rounded-2xl overflow-hidden border border-slate-100">
-                  <img 
-                    src="/motiva/illustration_mision.png" 
-                    alt="Misión un pequeño paso" 
-                    className="w-full h-auto object-cover max-h-44 mx-auto"
-                  />
-                </div>
               </div>
 
               {/* Selector de Duración */}
@@ -1000,6 +1039,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   ].map((dur) => (
                     <button
                       key={dur.id}
+                      type="button"
                       onClick={() => setSelectedDuration(dur.id)}
                       className={`p-3 rounded-2xl border text-left flex flex-col gap-0.5 transition-all cursor-pointer ${
                         selectedDuration === dur.id
@@ -1030,6 +1070,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                     return (
                       <button
                         key={mom.id}
+                        type="button"
                         onClick={() => setSelectedMoment(mom.id)}
                         className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
                           selectedMoment === mom.id
@@ -1050,13 +1091,14 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 <Lightbulb className="w-4 h-4 text-[#00A896] shrink-0 mt-0.5" />
                 <p className="text-xs text-slate-800 leading-relaxed">
                   <span className="font-extrabold text-[#00A896]">Recuerda: </span>
-                  Busca un momento tranquilo para compartir con tu hijo. Si la situación permite jugar, sigue su iniciativa. Cuando consiga ese paso varias veces, podrás proponerle uno un poco más difícil.
+                  Repite oportunidades para practicar ese paso en otros momentos. Si lo consigue de manera consistente, aumenta un poco el reto; si no, mantenlo o simplifícalo y ajusta la ayuda. Todo pertenece a UNA sola misión, sin tareas separadas de habilidades anteriores.
                 </p>
               </div>
             </div>
 
             <div className="pt-6">
               <button
+                type="button"
                 onClick={handleSaveMission}
                 className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
@@ -1073,15 +1115,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
         {currentStep === 8 && (
           <div className="flex-1 flex flex-col justify-between py-2 animate-fadeIn">
             <div className="space-y-4">
-              <div className="rounded-3xl overflow-hidden border border-slate-100 shadow-sm bg-white">
-                <img 
-                  src="/motiva/illustration_listo.png" 
-                  alt="Práctica guardada" 
-                  className="w-full h-auto object-cover max-h-56 mx-auto"
-                />
-              </div>
-
-              {/* Recuadro 1: Confirmación */}
+              {/* Tarjeta 1: Confirmación */}
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-3xl p-5 text-center shadow-xs space-y-2">
                 <div className="w-12 h-12 rounded-full bg-[#00A896] text-white flex items-center justify-center mx-auto shadow-sm">
                   <Check className="w-6 h-6 stroke-[3]" />
@@ -1096,7 +1130,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 </p>
               </div>
 
-              {/* Recuadro 2: Misión pendiente */}
+              {/* Tarjeta 2: Misión pendiente */}
               <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-3xl p-4 shadow-xs space-y-2 text-xs">
                 <div className="font-black text-[#0F2942] flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-[#00A896]" />
@@ -1112,10 +1146,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   </div>
                   <div>
                     <span className="font-bold text-slate-700">Momento: </span>
-                    {selectedMoment === 'manana' ? 'Mañana' 
-                      : selectedMoment === 'tarde' ? 'Tarde' 
-                      : selectedMoment === 'noche' ? 'Noche' 
-                      : 'Por definir'}
+                    {momentLabel}
                   </div>
                 </div>
                 <div className="pt-1 text-[11px]">
@@ -1129,6 +1160,7 @@ export default function MotivaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             <div className="pt-6">
               <button
+                type="button"
                 onClick={() => {
                   onGoToPlan ? onGoToPlan() : onComplete?.();
                 }}

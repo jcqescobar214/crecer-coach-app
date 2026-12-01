@@ -12,9 +12,10 @@ import {
   X,
   Lightbulb,
   Flag,
-  Info
+  Info,
+  Trash2
 } from 'lucide-react';
-import { getSavedPlanHabits, getPracticeLogs, savePlanHabit } from '../data/planStorage';
+import { getSavedPlanHabits, getPracticeLogs, savePlanHabit, cancelPlanHabit } from '../data/planStorage';
 
 export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
   const [activeTab, setActiveTab] = useState('pendientes'); // 'pendientes' | 'realizadas' | 'historial'
@@ -22,6 +23,7 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
   const [logs, setLogs] = useState([]);
   const [selectedLog, setSelectedLog] = useState(null); // Modal con detalle completo de un registro
   const [reschedulingHabitId, setReschedulingHabitId] = useState(null); // Control de reprogramación rápida
+  const [confirmCancelId, setConfirmCancelId] = useState(null); // Confirmación antes de cancelar misión
 
   const refreshData = () => {
     setHabits(getSavedPlanHabits());
@@ -41,6 +43,13 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
       timeOfDay: newMoment
     });
     refreshData();
+    setReschedulingHabitId(null);
+  };
+
+  const handleCancelHabit = (habit) => {
+    cancelPlanHabit(habit.id || habit.habitKey || habit.skillId);
+    refreshData();
+    setConfirmCancelId(null);
     setReschedulingHabitId(null);
   };
 
@@ -214,6 +223,29 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
                     </div>
                   )}
 
+                  {/* Confirmación antes de cancelar */}
+                  {confirmCancelId === (habit.id || habit.habitKey) && (
+                    <div className="bg-rose-50 p-3 rounded-2xl border border-rose-200 flex flex-col gap-2 animate-fadeIn">
+                      <span className="text-xs font-bold text-rose-900">
+                        ¿Deseas cancelar esta práctica pendiente de tu plan?
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={() => handleCancelHabit(habit)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          Sí, cancelar
+                        </button>
+                        <button
+                          onClick={() => setConfirmCancelId(null)}
+                          className="flex-1 py-2 px-3 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold cursor-pointer transition-colors"
+                        >
+                          Conservar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Botones de acción de la práctica */}
                   <div className="flex items-center gap-2 pt-2">
                     <button
@@ -225,13 +257,31 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
                     </button>
 
                     <button
-                      onClick={() => setReschedulingHabitId(
-                        reschedulingHabitId === (habit.id || habit.habitKey) ? null : (habit.id || habit.habitKey)
-                      )}
+                      onClick={() => {
+                        setConfirmCancelId(null);
+                        setReschedulingHabitId(
+                          reschedulingHabitId === (habit.id || habit.habitKey) ? null : (habit.id || habit.habitKey)
+                        );
+                      }}
                       title="Reprogramar momento del día"
-                      className="w-12 h-12 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer flex-shrink-0"
+                      aria-label="Reprogramar práctica"
+                      className="w-11 h-11 rounded-full border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-600 transition-colors cursor-pointer flex-shrink-0"
                     >
                       <RotateCcw className="w-4 h-4" />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setReschedulingHabitId(null);
+                        setConfirmCancelId(
+                          confirmCancelId === (habit.id || habit.habitKey) ? null : (habit.id || habit.habitKey)
+                        );
+                      }}
+                      title="Cancelar práctica"
+                      aria-label="Cancelar práctica"
+                      className="w-11 h-11 rounded-full border border-rose-200 hover:bg-rose-50 flex items-center justify-center text-rose-500 transition-colors cursor-pointer flex-shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -264,7 +314,7 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
               <div className="flex flex-col flex-1">
                 <span className="text-xs font-black text-[#0F2942]">Próximas prácticas</span>
                 <p className="text-xs text-slate-500 leading-snug">
-                  Cuando completes esta práctica, te propondremos automáticamente tu siguiente reto.
+                  Cuando registres esta práctica, verás tu retroalimentación y podrás revisar tu avance en Mi progreso.
                 </p>
               </div>
             </div>
@@ -406,13 +456,17 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
               </div>
             </div>
 
-            {/* Respuestas reportadas */}
-            {selectedLog.answers && (
+            {/* Respuestas reportadas (solo si aplica a Conecta y juega con campos presentes) */}
+            {selectedLog.answers && (selectedLog.skillId === 'conecta' || (!selectedLog.skillId && selectedLog.answers.dejoElegir)) && selectedLog.status === 'Realizada' && (
               <div className="flex flex-col gap-1.5 text-xs">
                 <span className="font-extrabold text-slate-700">Conductas reportadas:</span>
                 <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100 flex flex-col gap-1 text-[11px] text-slate-600">
-                  <div>• ¿Dejó elegir el juego?: <b className="text-slate-800">{selectedLog.answers.dejoElegir === 'si' ? 'Sí' : selectedLog.answers.dejoElegir === 'costo' ? 'Me costó' : 'A veces'}</b></div>
-                  <div>• ¿Acompañó sin dirigir?: <b className="text-slate-800">{selectedLog.answers.acompanoSinDirigir === 'si' ? 'Sí' : selectedLog.answers.acompanoSinDirigir === 'costo' ? 'Me costó' : 'A veces'}</b></div>
+                  {selectedLog.answers.dejoElegir && (
+                    <div>• ¿Dejó elegir el juego?: <b className="text-slate-800">{selectedLog.answers.dejoElegir === 'si' ? 'Sí' : selectedLog.answers.dejoElegir === 'costo' ? 'Me costó' : 'A veces'}</b></div>
+                  )}
+                  {selectedLog.answers.acompanoSinDirigir && (
+                    <div>• ¿Acompañó sin dirigir?: <b className="text-slate-800">{selectedLog.answers.acompanoSinDirigir === 'si' ? 'Sí' : selectedLog.answers.acompanoSinDirigir === 'costo' ? 'Me costó' : 'A veces'}</b></div>
+                  )}
                 </div>
               </div>
             )}
@@ -420,34 +474,46 @@ export default function PlanScreen({ onRegisterPractice, onExploreSkills }) {
             {/* Retroalimentación del Coach */}
             {selectedLog.evaluation && (
               <div className="flex flex-col gap-2.5">
-                <div className="bg-emerald-50 border border-emerald-100 p-3 rounded-2xl flex flex-col gap-1">
-                  <span className="text-[11px] font-black text-emerald-800 flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Lo que hiciste bien
-                  </span>
-                  <p className="text-xs text-emerald-900 leading-snug font-medium">
-                    {selectedLog.evaluation.bien}
-                  </p>
-                </div>
+                {selectedLog.evaluation.bien && (
+                  <div className="bg-emerald-50 border border-emerald-100 p-3 rounded-2xl flex flex-col gap-1">
+                    <span className="text-[11px] font-black text-emerald-800 flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Lo que hiciste bien
+                    </span>
+                    <p className="text-xs text-emerald-900 leading-snug font-medium whitespace-pre-line">
+                      {selectedLog.evaluation.bien}
+                    </p>
+                  </div>
+                )}
 
-                <div className="bg-blue-50 border border-blue-100 p-3 rounded-2xl flex flex-col gap-1">
-                  <span className="text-[11px] font-black text-blue-800 flex items-center gap-1">
-                    <Lightbulb className="w-3.5 h-3.5" />
-                    Recomendación
-                  </span>
-                  <p className="text-xs text-blue-900 leading-snug font-medium">
-                    {selectedLog.evaluation.recomendacion}
-                  </p>
-                </div>
+                {selectedLog.evaluation.recomendacion && (
+                  <div className="bg-blue-50 border border-blue-100 p-3 rounded-2xl flex flex-col gap-1">
+                    <span className="text-[11px] font-black text-blue-800 flex items-center gap-1">
+                      <Lightbulb className="w-3.5 h-3.5" />
+                      Tu recomendación
+                    </span>
+                    <p className="text-xs text-blue-900 leading-snug font-medium whitespace-pre-line">
+                      {selectedLog.evaluation.recomendacion}
+                    </p>
+                  </div>
+                )}
 
                 {selectedLog.evaluation.reto && (
                   <div className="bg-amber-50 border border-amber-100 p-3 rounded-2xl flex flex-col gap-1">
                     <span className="text-[11px] font-black text-amber-800 flex items-center gap-1">
                       <Flag className="w-3.5 h-3.5" />
-                      Siguiente reto
+                      Tu próximo reto
                     </span>
-                    <p className="text-xs text-amber-900 leading-snug font-medium">
+                    <p className="text-xs text-amber-900 leading-snug font-medium whitespace-pre-line">
                       {selectedLog.evaluation.reto}
+                    </p>
+                  </div>
+                )}
+
+                {!selectedLog.evaluation.bien && selectedLog.evaluation.message && (
+                  <div className="bg-slate-50 border border-slate-200 p-3 rounded-2xl">
+                    <p className="text-xs text-slate-700 leading-snug font-medium">
+                      {selectedLog.evaluation.message}
                     </p>
                   </div>
                 )}

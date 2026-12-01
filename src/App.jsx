@@ -19,12 +19,15 @@ import PlanScreen from './components/PlanScreen';
 import ProgressScreen from './components/ProgressScreen';
 import RegisterPracticeScreen from './components/RegisterPracticeScreen';
 import EmergencyButton from './components/EmergencyButton';
+import { getSkillById } from './data/learnBank';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('inicio');
   const [currentScreen, setCurrentScreen] = useState(null); // 'helpNow' | 'registerPractice' | null
   const [selectedSkill, setSelectedSkill] = useState(null); // Objeto de habilidad activa en el wizard
+  const [selectedSkillInitialStep, setSelectedSkillInitialStep] = useState(null);
   const [practiceSkillId, setPracticeSkillId] = useState('conecta');
+  const [progressInitialSkillId, setProgressInitialSkillId] = useState(null);
 
   const handleActionClick = (actionId) => {
     if (actionId === 'help') {
@@ -65,6 +68,20 @@ export default function App() {
             setCurrentScreen(null);
             setActiveTab('plan');
           }}
+          onGoToPlan={() => {
+            setCurrentScreen(null);
+            setActiveTab('plan');
+          }}
+          onGoToProgress={(targetSkillId) => {
+            setCurrentScreen(null);
+            setProgressInitialSkillId(targetSkillId || practiceSkillId);
+            setActiveTab('progreso');
+          }}
+          onReviewSkill={(targetSkillId, initialStep = 3) => {
+            setCurrentScreen(null);
+            setSelectedSkillInitialStep(initialStep);
+            setSelectedSkill(getSkillById(targetSkillId || practiceSkillId));
+          }}
         />
       );
     }
@@ -75,47 +92,64 @@ export default function App() {
       if (selectedSkill.id === 'conecta') {
         return (
           <ConectaSkillScreen
-            onBack={() => setSelectedSkill(null)}
+            initialStep={selectedSkillInitialStep}
+            onBack={() => {
+              setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
+            }}
             onComplete={() => {
               setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
               setActiveTab('aprender');
             }}
             onGoToPlan={() => {
               setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
               setActiveTab('plan');
             }}
           />
         );
       }
 
-      // Habilidad 2: Habla claro
-      if (selectedSkill.id === 'habla_claro') {
-        return (
-          <HablaClaroSkillScreen
-            onBack={() => setSelectedSkill(null)}
-            onComplete={() => {
-              setSelectedSkill(null);
-              setActiveTab('aprender');
-            }}
-            onGoToPlan={() => {
-              setSelectedSkill(null);
-              setActiveTab('plan');
-            }}
-          />
-        );
-      }
-
-      // Habilidad 3: Elogia
+      // Habilidad 2: Elogia
       if (selectedSkill.id === 'elogia') {
         return (
           <ElogiaSkillScreen
-            onBack={() => setSelectedSkill(null)}
+            initialStep={selectedSkillInitialStep}
+            onBack={() => {
+              setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
+            }}
             onComplete={() => {
               setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
               setActiveTab('aprender');
             }}
             onGoToPlan={() => {
               setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
+              setActiveTab('plan');
+            }}
+          />
+        );
+      }
+
+      // Habilidad 3: Habla claro
+      if (selectedSkill.id === 'habla_claro') {
+        return (
+          <HablaClaroSkillScreen
+            onBack={() => {
+              setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
+            }}
+            onComplete={() => {
+              setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
+              setActiveTab('aprender');
+            }}
+            onGoToPlan={() => {
+              setSelectedSkill(null);
+              setSelectedSkillInitialStep(null);
               setActiveTab('plan');
             }}
           />
@@ -283,7 +317,12 @@ export default function App() {
     if (activeTab === 'progreso') {
       return (
         <ProgressScreen
-          onSelectSkillToLearn={(skill) => setSelectedSkill(skill)}
+          initialSkillId={progressInitialSkillId}
+          onClearInitialSkill={() => setProgressInitialSkillId(null)}
+          onSelectSkillToLearn={(skill) => {
+            setSelectedSkillInitialStep(null);
+            setSelectedSkill(skill);
+          }}
           onRegisterPractice={handleStartRegisterPractice}
         />
       );
@@ -320,6 +359,8 @@ export default function App() {
       onTabChange={(tab) => {
         setCurrentScreen(null);
         setSelectedSkill(null);
+        setSelectedSkillInitialStep(null);
+        if (tab !== 'progreso') setProgressInitialSkillId(null);
         setActiveTab(tab);
       }}
       floatingAction={

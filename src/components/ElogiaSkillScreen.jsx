@@ -14,15 +14,15 @@ import {
   Lightbulb,
   Award
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
 // Dots pagination count for Elogia
 const TOTAL_DOTS = 9;
 
-export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
+export default function ElogiaSkillScreen({ initialStep = null, onBack, onComplete, onGoToPlan }) {
   // Step index: 0 = Intro, 1 = Mira qué pasa, 2 = Elige, 3 = Mira cómo se hace, 
   // 4 = Practica, 5 = Puedes decir o hacer, 6 = Evita, 7 = Pruébalo hoy, 8 = ¡Listo!
-  const [currentStep, setCurrentStep] = useState(0);
+  const [currentStep, setCurrentStep] = useState(typeof initialStep === 'number' ? initialStep : 0);
 
   // --- Step 2 (Elige) state ---
   const [step2Selection, setStep2Selection] = useState(null); // 'a' | 'b' | 'c'
@@ -32,6 +32,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
   const [activeActivity, setActiveActivity] = useState('guardar'); // 'guardar' | 'turno' | 'vestirse' | 'compartir'
   const [step4Selections, setStep4Selections] = useState({}); // { [activityId]: optionId }
   const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({}); // { [activityId]: boolean }
+  const [step4Completed, setStep4Completed] = useState({}); // { [activityId]: boolean }
 
   // --- Step 7 (Pruébalo hoy) state ---
   const [selectedActivity, setSelectedActivity] = useState('jugar'); // 'jugar' | 'recoger' | 'vestirse' | 'dibujar'
@@ -55,15 +56,16 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     }
   };
 
-  // Step 2 selection handler
+  // Step 2 selection handler (neutral; feedback solo al pulsar "Ver mi respuesta")
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
+    setStep2FeedbackVisible(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
     setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('elogia', 'elige_elogio', 'identificado');
-    } else {
-      recordLearningStep('elogia', 'elige_elogio', 'practicando');
-    }
+    recordQuizAttempt('elogia', 'elige_elogio', step2Selection, step2Selection === 'b');
   };
 
   const handleRetryStep2 = () => {
@@ -187,16 +189,24 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     }
   };
 
-  // Step 4 selection handler
+  const activityOrder = ['guardar', 'turno', 'vestirse', 'compartir'];
+  const allStep4Completed = activityOrder.every(key => Boolean(step4Completed[key]));
+
+  // Step 4 selection handler (neutral; retroalimentación solo al pulsar "Ver mi respuesta")
   const handleSelectStep4 = (optionId) => {
     setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
+    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const handleVerifyStep4 = () => {
+    const chosen = step4Selections[activeActivity];
+    if (!chosen) return;
+    const isCorrect = Boolean(activitiesData[activeActivity]?.options?.find(o => o.id === chosen)?.isCorrect);
     setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    const isCorrect = activitiesData[activeActivity]?.options?.find(o => o.id === optionId)?.isCorrect;
     if (isCorrect) {
-      recordLearningStep('elogia', `practica_${activeActivity}`, 'identificado');
-    } else {
-      recordLearningStep('elogia', `practica_${activeActivity}`, 'practicando');
+      setStep4Completed(prev => ({ ...prev, [activeActivity]: true }));
     }
+    recordQuizAttempt('elogia', `practica_${activeActivity}`, chosen, isCorrect);
   };
 
   const handleRetryStep4 = () => {
@@ -245,8 +255,8 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
       skillId: 'elogia',
       activityKey: selectedActivity,
       activityTitle: act.title,
-      title: `${selectedDuration === '2min' ? '2' : '5'} min: Reconoce lo que hace bien`,
-      skillTitle: 'Elogia',
+      title: 'Reconoce lo que hace bien',
+      skillTitle: 'Conecta y juega + Elogia',
       description: act.instruction,
       ejemploElogio: act.ejemplo,
       recuerdaAnterior: act.recuerda,
@@ -260,7 +270,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
       icon: '/elogia/demo_panel_1.png'
     };
     savePlanHabit(habitData);
-    recordLearningStep('elogia', 'mision_programada', 'completado');
+    recordLearningStep('elogia', 'mision_programada', 'revisado');
     setCurrentStep(8); // Ir a pantalla ¡Listo!
   };
 
@@ -283,7 +293,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               CRECER
             </span>
             <span className="text-[11px] font-semibold text-slate-500">
-              Habilidad 2 de 9 · Elogia
+              Habilidad 2 de 10 · Elogia
             </span>
           </div>
 
@@ -441,58 +451,41 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               />
             </div>
 
-            {/* Opciones A, B, C */}
+            {/* Opciones A, B, C (presentación neutral antes de verificar) */}
             <div className="flex flex-col gap-2.5">
-              {/* Opción A */}
-              <button
-                onClick={() => handleSelectStep2('a')}
-                className={`w-full p-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'a'
-                    ? 'border-rose-400 bg-rose-50/50 shadow-xs'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 text-xs font-black flex items-center justify-center shrink-0">
-                  A
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  “¡Qué buen niño eres!”
-                </span>
-              </button>
-
-              {/* Opción B (Adecuada) */}
-              <button
-                onClick={() => handleSelectStep2('b')}
-                className={`w-full p-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'b'
-                    ? 'border-[#00A896] bg-[#EBF7F5] shadow-xs'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <span className="w-7 h-7 rounded-full bg-teal-100 text-[#00A896] text-xs font-black flex items-center justify-center shrink-0">
-                  B
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  “¡Muy bien! Guardaste el bloque en la caja.”
-                </span>
-              </button>
-
-              {/* Opción C */}
-              <button
-                onClick={() => handleSelectStep2('c')}
-                className={`w-full p-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  step2Selection === 'c'
-                    ? 'border-rose-400 bg-rose-50/50 shadow-xs'
-                    : 'border-slate-200 bg-white hover:border-slate-300'
-                }`}
-              >
-                <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 text-xs font-black flex items-center justify-center shrink-0">
-                  C
-                </span>
-                <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
-                  “Muy bien, pero faltan muchos juguetes.”
-                </span>
-              </button>
+              {[
+                { id: 'a', letter: 'A', text: '“¡Qué buen niño eres!”' },
+                { id: 'b', letter: 'B', text: '“¡Muy bien! Guardaste el bloque en la caja.”' },
+                { id: 'c', letter: 'C', text: '“Muy bien, pero faltan muchos juguetes.”' }
+              ].map((opt) => {
+                const isSelected = step2Selection === opt.id;
+                const showCorrect = step2FeedbackVisible && isSelected && opt.id === 'b';
+                const showIncorrect = step2FeedbackVisible && isSelected && opt.id !== 'b';
+                return (
+                  <button
+                    key={opt.id}
+                    onClick={() => handleSelectStep2(opt.id)}
+                    className={`w-full p-4 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
+                      showCorrect
+                        ? 'border-[#00A896] bg-[#EBF7F5] shadow-xs'
+                        : showIncorrect
+                        ? 'border-rose-400 bg-rose-50/50 shadow-xs'
+                        : isSelected
+                        ? 'border-[#00A896] bg-[#EBF7F5]/60 shadow-xs'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                    }`}
+                  >
+                    <span className={`w-7 h-7 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
+                      isSelected ? 'bg-[#00A896] text-white' : 'bg-slate-100 text-slate-700'
+                    }`}>
+                      {opt.letter}
+                    </span>
+                    <span className="text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                      {opt.text}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Feedback desplegable */}
@@ -521,7 +514,19 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             )}
 
             {/* Botón de acción */}
-            {step2FeedbackVisible && step2Selection === 'b' ? (
+            {!step2FeedbackVisible ? (
+              <button
+                onClick={handleVerifyStep2}
+                disabled={!step2Selection}
+                className={`mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 transition-all ${
+                  step2Selection
+                    ? 'bg-[#00A896] hover:bg-[#009282] text-white cursor-pointer active:scale-[0.99] shadow-sm'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <span>Ver mi respuesta</span>
+              </button>
+            ) : step2Selection === 'b' ? (
               <button
                 onClick={handleNext}
                 className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -532,12 +537,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             ) : (
               <button
                 onClick={handleRetryStep2}
-                disabled={!step2FeedbackVisible}
-                className={`mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 transition-all ${
-                  step2FeedbackVisible
-                    ? 'bg-slate-800 hover:bg-slate-900 text-white cursor-pointer active:scale-[0.99]'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
+                className="mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white cursor-pointer active:scale-[0.99] transition-all"
               >
                 <RotateCcw className="w-5 h-5" />
                 <span>Intentar otra vez</span>
@@ -708,31 +708,41 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                 {activitiesData[activeActivity].question}
               </h4>
 
-              {/* Opciones */}
+              {/* Opciones (neutrales antes de pulsar "Ver mi respuesta") */}
               <div className="flex flex-col gap-2">
                 {activitiesData[activeActivity].options.map((opt) => {
                   const isSelected = step4Selections[activeActivity] === opt.id;
+                  const isVerified = Boolean(step4FeedbackVisible[activeActivity]);
+                  const showCorrect = isVerified && isSelected && opt.isCorrect;
+                  const showIncorrect = isVerified && isSelected && !opt.isCorrect;
+                  const cleanText = opt.text.replace(/^[ABC]\.\s*/, '');
                   return (
                     <button
                       key={opt.id}
                       onClick={() => handleSelectStep4(opt.id)}
                       className={`w-full p-3.5 rounded-2xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
-                        isSelected
-                          ? opt.isCorrect
-                            ? 'border-[#00A896] bg-[#EBF7F5] shadow-xs'
-                            : 'border-rose-400 bg-rose-50/50 shadow-xs'
+                        showCorrect
+                          ? 'border-[#00A896] bg-[#EBF7F5] shadow-xs'
+                          : showIncorrect
+                          ? 'border-rose-400 bg-rose-50/50 shadow-xs'
+                          : isSelected
+                          ? 'border-[#00A896] bg-[#EBF7F5]/60 shadow-xs'
                           : 'border-slate-200 bg-white hover:border-slate-300'
                       }`}
                     >
                       <span className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 ${
-                        isSelected 
-                          ? opt.isCorrect ? 'bg-teal-100 text-[#00A896]' : 'bg-rose-100 text-rose-700'
+                        showCorrect
+                          ? 'bg-[#00A896] text-white'
+                          : showIncorrect
+                          ? 'bg-rose-500 text-white'
+                          : isSelected
+                          ? 'bg-[#00A896] text-white'
                           : 'bg-slate-100 text-slate-600'
                       }`}>
                         {opt.id.toUpperCase()}
                       </span>
                       <span className="text-xs font-bold text-slate-800 leading-snug">
-                        {opt.text}
+                        {cleanText}
                       </span>
                     </button>
                   );
@@ -764,23 +774,43 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             </div>
 
             {/* Botón de acción */}
-            {step4FeedbackVisible[activeActivity] && activitiesData[activeActivity].options.find(o => o.id === step4Selections[activeActivity])?.isCorrect ? (
+            {!step4FeedbackVisible[activeActivity] ? (
               <button
-                onClick={handleNext}
-                className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                onClick={handleVerifyStep4}
+                disabled={!step4Selections[activeActivity]}
+                className={`mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 transition-all ${
+                  step4Selections[activeActivity]
+                    ? 'bg-[#00A896] hover:bg-[#009282] text-white cursor-pointer active:scale-[0.99] shadow-sm'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
               >
-                <span>Continuar</span>
-                <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
+                <span>Ver mi respuesta</span>
               </button>
+            ) : activitiesData[activeActivity].options.find(o => o.id === step4Selections[activeActivity])?.isCorrect ? (
+              allStep4Completed ? (
+                <button
+                  onClick={handleNext}
+                  className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                >
+                  <span>Continuar</span>
+                  <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    const nextPending = activityOrder.find(k => !step4Completed[k]);
+                    if (nextPending) setActiveActivity(nextPending);
+                  }}
+                  className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                >
+                  <span>Siguiente situación ({Object.keys(step4Completed).length}/4)</span>
+                  <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
+                </button>
+              )
             ) : (
               <button
                 onClick={handleRetryStep4}
-                disabled={!step4FeedbackVisible[activeActivity]}
-                className={`mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 transition-all ${
-                  step4FeedbackVisible[activeActivity]
-                    ? 'bg-slate-800 hover:bg-slate-900 text-white cursor-pointer active:scale-[0.99]'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
+                className="mt-2 w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white cursor-pointer active:scale-[0.99] transition-all"
               >
                 <RotateCcw className="w-5 h-5" />
                 <span>Intentar otra vez</span>
@@ -876,7 +906,10 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             {/* Botón Continuar */}
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('elogia', 'puedes_decir_hacer', 'revisado');
+                handleNext();
+              }}
               className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
             >
               <span>Continuar</span>
@@ -972,7 +1005,10 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
 
             {/* Botón Continuar */}
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('elogia', 'evita_conductas', 'revisado');
+                handleNext();
+              }}
               className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
             >
               <span>Continuar</span>
@@ -1178,7 +1214,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             {/* Ilustración Hero */}
             <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-slate-50">
               <img 
-                src="/elogia/illustration_intro.png" 
+                src="/elogia/illustration_listo.png" 
                 alt="Práctica guardada" 
                 className="w-full h-auto object-cover rounded-3xl"
               />
@@ -1198,7 +1234,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black text-[#00A896] uppercase tracking-wider">
-                  Tu práctica pendiente
+                  Conecta y juega + Elogia
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">
                   Pendiente
@@ -1217,7 +1253,7 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               </p>
             </div>
 
-            {/* Botones de Navegación */}
+            {/* Botón Principal */}
             <div className="flex flex-col gap-2 mt-2">
               <button
                 onClick={onGoToPlan}
@@ -1225,13 +1261,6 @@ export default function ElogiaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               >
                 <span>Ir a Mi plan</span>
                 <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
-              </button>
-
-              <button
-                onClick={onComplete}
-                className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-extrabold text-sm py-3 px-6 rounded-full transition-all cursor-pointer"
-              >
-                <span>Seguir aprendiendo</span>
               </button>
             </div>
           </div>

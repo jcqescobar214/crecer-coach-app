@@ -13,193 +13,244 @@ import {
   Moon, 
   Plus, 
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Award,
+  X
 } from 'lucide-react';
-import { getPracticeLogs, getLearningProgress } from '../data/planStorage';
+import {
+  getPracticeLogs,
+  getLearningProgress,
+  getCompletedSkills,
+  getGraduationStatus,
+  markGraduationShown
+} from '../data/planStorage';
 import { learnSkills } from '../data/learnBank';
 
-export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractice }) {
-  const [selectedSkillDetail, setSelectedSkillDetail] = useState(null); // null | skillId
+export default function ProgressScreen({ initialSkillId = null, onClearInitialSkill, onSelectSkillToLearn, onRegisterPractice }) {
+  const [selectedSkillDetail, setSelectedSkillDetail] = useState(initialSkillId); // null | skillId
   const [detailTab, setDetailTab] = useState('progreso'); // 'progreso' | 'practicas'
   const [logs, setLogs] = useState([]);
   const [learnProgress, setLearnProgress] = useState({});
+  const [completedSkills, setCompletedSkills] = useState({});
+  const [graduationStatus, setGraduationStatus] = useState({ eligible: false, shown: false, completedCount: 0, totalCount: 10 });
+  const [showGraduationModal, setShowGraduationModal] = useState(false);
 
   useEffect(() => {
     setLogs(getPracticeLogs());
     setLearnProgress(getLearningProgress());
-  }, []);
+    setCompletedSkills(getCompletedSkills());
+    const grad = getGraduationStatus();
+    setGraduationStatus(grad);
+    if (grad.eligible && !grad.shown) {
+      setShowGraduationModal(true);
+      markGraduationShown();
+      setGraduationStatus(getGraduationStatus());
+    }
+  }, [selectedSkillDetail, initialSkillId]);
+
+  useEffect(() => {
+    if (initialSkillId) {
+      setSelectedSkillDetail(initialSkillId);
+      setDetailTab('progreso');
+    }
+  }, [initialSkillId]);
 
   const activeSkillId = selectedSkillDetail || 'conecta';
   const currentSkill = learnSkills.find(s => s.id === activeSkillId) || learnSkills[0];
 
   const activeLogs = logs.filter(l => l.skillId === activeSkillId || (!l.skillId && activeSkillId === 'conecta' && l.skillTitle !== 'Habla claro'));
-  const activeCompletedCount = activeLogs.filter(l => l.status === 'Realizada').length;
+  const activeCompletedLogs = activeLogs.filter(l => l.status === 'Realizada');
+  const activeCompletedCount = activeCompletedLogs.length;
 
   const totalCompletedPractices = logs.filter(l => l.status === 'Realizada').length;
-  const exploredSkillsCount = Math.max(2, Object.keys(learnProgress).length);
+  const exploredSkillsCount = learnSkills.filter(skill => {
+    const stepsCount = Object.keys(learnProgress[skill.id]?.steps || {}).length;
+    const hasPractice = Boolean(completedSkills[skill.id]?.completed) || logs.some(l => l.skillId === skill.id);
+    return stepsCount > 0 || hasPractice;
+  }).length;
 
-  // Evolution message calculation for Conecta y juega
+  // Evolution message calculation for Conecta y juega (Habilidad 1 · especificación definitiva)
   const getConectaInsights = () => {
-    // 1. Lo que has aprendido
+    // 1. Lo que has aprendido: diferenciar "Identificaste" (Elige / Practica) de "Revisaste" (tarjetas vistas)
     const conectaProg = learnProgress['conecta'] || {};
-    const stepsCompleted = Object.keys(conectaProg.steps || {}).length;
-    let aprendido = 'Revisaste las orientaciones para acompañar el juego de tu hijo.';
-    if (conectaProg.quizCompleted || stepsCompleted >= 4) {
-      aprendido = 'Identificaste cómo comentar y describir el juego sin darle instrucciones ni corregir su iniciativa.';
-    } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste los principios de observar y acompañar sin dirigir el juego.';
+    const attempts = conectaProg.quizAttempts || {};
+    const steps = conectaProg.steps || {};
+    const identifiedKeys = Object.keys(attempts).filter(k => attempts[k]?.completed);
+    const firstTryCount = identifiedKeys.filter(k => attempts[k]?.firstChoiceCorrect).length;
+    const reviewedCards = Boolean(steps.puedes_decir_hacer || steps.evita_conductas);
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedKeys.length > 0) {
+      const retryNote = firstTryCount < identifiedKeys.length
+        ? ' (algunas respuestas las ajustaste tras reintentar)'
+        : '';
+      aprendido = `Identificaste en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} cómo acompañar y describir el juego sin dirigirlo${retryNote}.`;
+      if (reviewedCards) {
+        aprendido += ' También revisaste las tarjetas de apoyo y las conductas a evitar.';
+      }
+    } else if (reviewedCards || Object.keys(steps).length > 0) {
+      aprendido = 'Revisaste las orientaciones para observar, comentar y acompañar el juego sin dirigir.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando: usar únicamente P2 (dejoElegir) y P3 (acompanoSinDirigir) de prácticas realizadas
+    let aplicando = 'Todavía no has registrado una práctica. Cuando realices tu misión, podrás ver aquí cómo la aplicaste.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      const eligioText = latest.dejoElegir === 'si'
-        ? 'permitiste que tu hijo eligiera cómo jugar'
+      const latest = activeCompletedLogs[0]?.answers || {};
+      const p2Text = latest.dejoElegir === 'si'
+        ? 'reportaste que dejaste que tu hijo eligiera cómo jugar'
         : latest.dejoElegir === 'a_veces'
-        ? 'ofreciste algunas opciones de juego'
-        : 'reportaste dificultad para dejar que tu hijo elija';
-      const acompanoText = latest.acompanoSinDirigir === 'si'
-        ? 'lo acompañaste sin darle instrucciones'
+        ? 'reportaste que a veces dejaste que tu hijo eligiera cómo jugar'
+        : 'reportaste que te costó dejar que tu hijo eligiera cómo jugar';
+      const p3Text = latest.acompanoSinDirigir === 'si'
+        ? 'reportaste que pudiste acompañarlo sin dirigirlo'
         : latest.acompanoSinDirigir === 'a_veces'
-        ? 'en momentos diste algunas indicaciones'
-        : 'te resultó difícil no dirigir el juego';
+        ? 'reportaste que a veces pudiste acompañarlo sin dirigirlo'
+        : 'reportaste que te costó acompañarlo sin dirigirlo';
 
       if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${eligioText} y ${acompanoText}.`;
+        aplicando = `En tu práctica registrada: ${p2Text}, y ${p3Text}.`;
       } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${eligioText} y ${acompanoText}.`;
+        aplicando = `En tu práctica más reciente (de ${activeCompletedCount} realizadas): ${p2Text}, y ${p3Text}.`;
       }
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Comparte dos minutos de juego siguiendo sus ideas. Antes de darle una instrucción, observa y comenta lo que está haciendo.';
+    // 3. Tu siguiente paso: mostrar exclusivamente el último "Próximo reto" de la matriz E1–E7
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando completes y registres tu práctica en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
 
   
-  // Evolution message calculation for Elogia
+  // Evolution message calculation for Elogia (Habilidad 2 · especificación definitiva)
   const getElogiaInsights = () => {
-    // 1. Lo que has aprendido
+    // 1. Lo que has aprendido: diferenciar "Identificaste" (Elige / Practica) de "Revisaste" y pendiente
     const elogiaProg = learnProgress['elogia'] || {};
-    const stepsCompleted = Object.keys(elogiaProg.steps || {}).length;
-    let aprendido = 'Revisaste los principios para reconocer y elogiar conductas específicas de tu hijo.';
-    if (elogiaProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo elogiar de forma específica, inmediata y con entusiasmo cuando tu hijo realiza una conducta esperada.';
-    } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste cómo observar una conducta positiva y acercarte para reconocerla.';
+    const attempts = elogiaProg.quizAttempts || {};
+    const steps = elogiaProg.steps || {};
+    const identifiedKeys = Object.keys(attempts).filter(k => attempts[k]?.completed);
+    const firstTryCount = identifiedKeys.filter(k => attempts[k]?.firstChoiceCorrect).length;
+    const reviewedCards = Boolean(steps.puedes_decir_hacer || steps.evita_conductas);
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedKeys.length > 0) {
+      const retryNote = firstTryCount < identifiedKeys.length
+        ? ' (algunas respuestas las ajustaste tras reintentar)'
+        : '';
+      aprendido = `Identificaste en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} cómo elogiar conductas concretas de forma clara e inmediata${retryNote}.`;
+      if (reviewedCards) {
+        aprendido += ' También revisaste las tarjetas de apoyo y qué evitar al elogiar.';
+      }
+    } else if (reviewedCards || Object.keys(steps).length > 0) {
+      aprendido = 'Revisaste las orientaciones para observar y reconocer conductas positivas.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando: ELOGIA (P3/P4/P5) y habilidades anteriores (P2A/P2B) por separado
+    let aplicando = 'Aún no has registrado prácticas.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
-      let elogioReport = '';
-      if (latest.p3_oportunidad === 'si_elogio') {
-        const comps = latest.p4_componentes || [];
-        const count = comps.length;
-        if (count >= 3) {
-          elogioReport = 'elogiaste reconociendo la acción específica y con calidez';
-        } else if (count > 0) {
-          elogioReport = 'reconociste la conducta en el momento';
-        } else {
-          elogioReport = 'elogiaste la conducta observada';
-        }
-      } else if (latest.p3_oportunidad === 'si_no_elogio') {
-        elogioReport = 'identificaste una oportunidad pero no alcanzaste a elogiar la conducta';
+      const latest = activeCompletedLogs[0]?.answers || {};
+      const actLabels = {
+        jugar: 'Jugar juntos',
+        recoger: 'Recoger juguetes',
+        vestirse: 'Vestirse',
+        dibujar: 'Dibujar'
+      };
+      const actName = actLabels[latest.actividad] || 'la actividad elegida';
+
+      let elogioPart = '';
+      if (latest.oportunidadElogio === 'elogio') {
+        const compLabels = {
+          especifico: 'nombraste la conducta',
+          inmediato: 'elogiaste enseguida',
+          tono_calido: 'usaste voz cálida o entusiasta',
+          sonrisa_gesto: 'sonreíste o hiciste un gesto positivo',
+          acercarse: 'te acercaste para elogiar'
+        };
+        const comps = (Array.isArray(latest.comoElogio) ? latest.comoElogio : [])
+          .map(id => compLabels[id])
+          .filter(Boolean);
+        elogioPart = comps.length > 0
+          ? `En Elogia (${actName}): reportaste que elogiaste a tu hijo (${comps.join(', ')}).`
+          : `En Elogia (${actName}): reportaste que elogiaste una conducta positiva.`;
+      } else if (latest.oportunidadElogio === 'no_elogio') {
+        elogioPart = `En Elogia (${actName}): reportaste que hubo oportunidad pero no alcanzaste a elogiar.`;
       } else {
-        elogioReport = 'reportaste que no se presentó la oportunidad durante la rutina';
+        elogioPart = `En Elogia (${actName}): reportaste que no se presentó la oportunidad de elogiar.`;
       }
 
-      // Principios anteriores (P2-A y P2-B)
-      let anteriorReport = '';
-      if (latest.p2_a === 'si' && latest.p2_b === 'si') {
-        anteriorReport = 'mantuviste una interacción tranquila y atenta';
-      } else if (latest.p2_a === 'si' || latest.p2_b === 'si') {
-        anteriorReport = 'acompañaste la rutina con presencia';
-      } else if (latest.p2_a || latest.p2_b) {
-        anteriorReport = 'reportaste dificultad para conectar antes de la rutina';
-      }
+      const p2Label = (v) => v === 'si' ? 'Sí' : v === 'a_veces' ? 'A veces' : v === 'costo' ? 'Me costó' : 'Sin dato';
+      const anteriorPart = (latest.p2a || latest.p2b)
+        ? `En principios anteriores (Conecta y juega): principio A = ${p2Label(latest.p2a)}; principio B = ${p2Label(latest.p2b)}.`
+        : '';
 
-      const combinedDetails = anteriorReport ? `${elogioReport} y ${anteriorReport}` : elogioReport;
-
-      if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${combinedDetails}.`;
-      } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${combinedDetails}.`;
-      }
+      const prefix = activeCompletedCount === 1
+        ? 'En tu práctica registrada: '
+        : `En tu práctica más reciente (de ${activeCompletedCount} realizadas): `;
+      aplicando = [prefix + elogioPart, anteriorPart].filter(Boolean).join('\n');
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Observa a tu hijo durante la rutina de hoy y, en cuanto realice la conducta esperada, elógialo de forma específica e inmediata.';
+    // 3. Tu siguiente paso: recuperar último reto mostrado en "Mi recomendación"
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando completes y registres tu práctica en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
 
-    // Evolution message calculation for Habla claro (según especificación 3. Habla claro.docx)
+  // Evolution message calculation for Habla claro (Habilidad 3 · especificación definitiva)
   const getHablaClaroInsights = () => {
-    // 1. Lo que has aprendido
+    // 1. Lo que has aprendido: diferenciar "Identificaste" (Elige / Practica) de "Revisaste"
     const hablaProg = learnProgress['habla_claro'] || {};
-    const stepsCompleted = Object.keys(hablaProg.steps || {}).length;
-    let aprendido = 'Revisaste los principios para formular peticiones claras y esperar con paciencia la respuesta de tu hijo.';
-    if (hablaProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo acercarte, hablar con calma y pedir una sola acción concreta a la vez.';
-    } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste cómo dar una sola instrucción y esperar antes de repetir.';
+    const attempts = hablaProg.quizAttempts || {};
+    const steps = hablaProg.steps || {};
+    const identifiedKeys = Object.keys(attempts).filter(k => attempts[k]?.completed);
+    const firstTryCount = identifiedKeys.filter(k => attempts[k]?.firstChoiceCorrect).length;
+    const reviewedCards = Boolean(steps.puedes_decir_hacer || steps.evita_conductas);
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedKeys.length > 0) {
+      const retryNote = firstTryCount < identifiedKeys.length
+        ? ' (algunas respuestas las ajustaste tras reintentar)'
+        : '';
+      aprendido = `Identificaste en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} cómo acercarte, hablar con calma y pedir una sola acción concreta${retryNote}.`;
+      if (reviewedCards) {
+        aprendido += ' También revisaste las tarjetas de apoyo y qué evitar al dar instrucciones.';
+      }
+    } else if (reviewedCards || Object.keys(steps).length > 0) {
+      aprendido = 'Revisaste los principios para dar una sola instrucción clara y esperar antes de repetir.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando: solo datos reales de prácticas realizadas
+    let aplicando = 'Aún no has registrado prácticas.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
-      let items = [];
-      if (latest.p2_acercate_calma === 'si' || latest.seAcerco === 'si') {
-        items.push('te acercaste con un tono sereno');
-      } else if (latest.p2_acercate_calma === 'me_costo' || latest.seAcerco === 'le_costo') {
-        items.push('reportaste que te costó acercarte');
-      }
+      const latest = activeCompletedLogs[0]?.answers || {};
+      const items = [];
 
-      if (latest.p3_una_accion === 'si' || latest.unaSolaCosa === 'si') {
-        items.push('pediste una sola acción concreta');
-      } else if (latest.p3_una_accion === 'me_costo' || latest.unaSolaCosa === 'varias_juntas') {
-        items.push('reportaste dificultad para pedir una sola cosa');
-      }
+      const p2 = latest.p2_acercate_calma || latest.seAcerco;
+      if (p2 === 'si') items.push('te acercaste con un tono tranquilo');
+      else if (p2 === 'a_veces') items.push('a veces te acercaste y utilizaste un tono tranquilo');
+      else if (p2 === 'me_costo' || p2 === 'costo') items.push('reportaste que te costó acercarte y usar un tono tranquilo');
+
+      const p3 = latest.p3_una_accion || latest.unaSolaCosa;
+      if (p3 === 'si') items.push('pediste una sola acción concreta y comprensible');
+      else if (p3 === 'a_veces') items.push('a veces pediste una sola acción concreta');
+      else if (p3 === 'me_costo' || p3 === 'costo') items.push('reportaste que te costó pedir una sola acción concreta');
 
       const p4 = Array.isArray(latest.p4_despues) ? latest.p4_despues : [];
-      if (p4.includes('reconoci_cuando')) {
-        items.push('reconociste cuando lo hizo');
-      }
-      if (p4.includes('mostre_como')) {
-        items.push('mostraste cómo hacerlo');
-      }
+      if (p4.includes('espere_respuesta')) items.push('esperaste su respuesta');
+      if (p4.includes('mostre_como')) items.push('le mostraste cómo hacerlo');
+      if (p4.includes('reconoci_cuando')) items.push('reconociste cuando lo hizo (Elogia)');
+      if (p4.includes('repeti_inmediatamente')) items.push('repetiste inmediatamente');
+      if (p4.includes('no_realizo_accion')) items.push('reportaste que tu hijo no realizó la acción');
 
-      if (latest.p5_dificultad === 'acercarme') {
-        items.push('identificaste como reto acercarte');
-      } else if (latest.p5_dificultad === 'hablar_con_calma') {
-        items.push('identificaste como reto mantener la calma');
-      } else if (latest.p5_dificultad === 'dar_instruccion_concreta') {
-        items.push('identificaste como reto la concreción de la orden');
-      } else if (latest.p5_dificultad === 'esperar_respuesta') {
-        items.push('identificaste como reto esperar antes de repetir');
-      }
-
-      const details = items.length > 0 ? items.join(', ') : 'aplicaste la petición en tu rutina diaria';
-
-      if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
-      } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
-      }
+      const details = items.length > 0 ? items.join(', ') : 'registraste tu práctica cotidiana';
+      aplicando = activeCompletedCount === 1
+        ? `En tu práctica registrada: ${details}.`
+        : `En tu práctica más reciente (de ${activeCompletedCount} realizadas): ${details}.`;
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Busca un momento cotidiano para acercarte a tu hijo, pedir una sola acción concreta y esperar su respuesta con calma.';
+    // 3. Tu siguiente paso: exclusivamente el último reto guardado
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando completes y registres tu práctica en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
@@ -208,71 +259,74 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
   const getAnticipateInsights = () => {
     // 1. Lo que has aprendido
     const antProg = learnProgress['anticipate'] || {};
-    const stepsCompleted = Object.keys(antProg.steps || {}).length;
-    let aprendido = 'Revisaste los principios para preparar el ambiente y avisar con tiempo las transiciones de tu hijo.';
-    if (antProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo preparar el ambiente, avisar con tiempo, ofrecer opciones y facilitar el comienzo de los cambios.';
-    } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste cómo avisar antes del cambio y acompañar el primer paso.';
+    // 1. Lo que has aprendido (solo si consultó pantallas educativas o identificó ejercicios)
+    const attempts = antProg.quizAttempts || {};
+    const steps = antProg.steps || {};
+    const identifiedKeys = Object.keys(attempts).filter(k => attempts[k]?.completed);
+    const viewedPuedes = Boolean(steps.puedes_decir_hacer);
+
+    let aprendido = 'Pendiente de explorar.';
+    if (identifiedKeys.length > 0 && viewedPuedes) {
+      aprendido = `Identificaste respuestas en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} y revisaste las estrategias: Prepara, Avisa, Ofrece opciones y Facilita.`;
+    } else if (viewedPuedes) {
+      aprendido = 'Revisaste las estrategias educativas: Prepara, Avisa, Ofrece opciones y Facilita.';
+    } else if (identifiedKeys.length > 0) {
+      aprendido = `Identificaste respuestas adecuadas en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} sobre transiciones cotidianas.`;
+    } else if (Object.keys(steps).length > 0) {
+      aprendido = 'Iniciaste la exploración de esta habilidad.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando: solo hechos autoinformados en prácticas REALIZADAS
+    let aplicando = 'Aún no has registrado prácticas.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
-      let items = [];
-      if (latest.p2_preparaste === 'si') {
-        items.push('preparaste la situación antes de avisar');
-      } else if (latest.p2_preparaste === 'me_costo') {
-        items.push('reportaste que te costó preparar el cambio');
-      }
+      const latest = activeCompletedLogs[0]?.answers || {};
+      const items = [];
+      const p2Label = (v) => v === 'si' ? 'Sí' : v === 'a_veces' ? 'A veces' : v === 'me_costo' ? 'Me costó' : null;
 
-      if (latest.p3_avisaste === 'si') {
-        items.push('avisaste con tiempo qué iba a pasar');
-      } else if (latest.p3_avisaste === 'me_costo') {
-        items.push('reportaste dificultad para avisar con tiempo');
+      if (p2Label(latest.p2_preparaste)) {
+        items.push(`Preparación de la situación: ${p2Label(latest.p2_preparaste)}`);
+      }
+      if (p2Label(latest.p3_avisaste)) {
+        items.push(`Aviso anticipado: ${p2Label(latest.p3_avisaste)}`);
       }
 
       const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
       if (p4.length > 0) {
         const p4TextMap = {
-          ofreci_opciones: 'ofreciste dos opciones',
-          ayude_comenzar: 'ayudaste a comenzar',
-          instruccion_clara: 'diste una instrucción clara',
-          reconoci_participacion: 'reconociste su participación',
-          segui_iniciativa: 'seguiste su iniciativa'
+          segui_iniciativa: 'Seguí su iniciativa durante el juego',
+          instruccion_clara: 'Di una instrucción clara',
+          reconoci_participacion: 'Reconocí su participación',
+          ofreci_opciones: 'Ofrecí dos opciones',
+          ayude_comenzar: 'Ayudé a comenzar'
         };
         const p4Items = p4.map(k => p4TextMap[k]).filter(Boolean);
         if (p4Items.length > 0) {
-          items.push(`acciones aplicadas: ${p4Items.join(', ')}`);
+          items.push(`Acciones reportadas: ${p4Items.join(', ')}`);
         }
       } else {
-        items.push('no registraste acciones adicionales en esta práctica');
+        items.push('No registraste acciones adicionales en esta práctica');
       }
 
-      if (latest.p5_dificultad === 'preparar_ambiente') {
-        items.push('identificaste como reto preparar el ambiente');
-      } else if (latest.p5_dificultad === 'avisar_con_tiempo') {
-        items.push('identificaste como reto avisar con tiempo');
-      } else if (latest.p5_dificultad === 'ofrecer_opciones') {
-        items.push('identificaste como reto ofrecer opciones');
-      } else if (latest.p5_dificultad === 'ayudar_a_comenzar') {
-        items.push('identificaste como reto ayudar a comenzar');
+      const p5Map = {
+        preparar_ambiente: 'Preparar el ambiente',
+        avisar_con_tiempo: 'Avisar con tiempo',
+        ofrecer_opciones: 'Ofrecer opciones',
+        ayudar_a_comenzar: 'Ayudar a comenzar',
+        nada: 'Nada en particular'
+      };
+      if (p5Map[latest.p5_dificultad]) {
+        items.push(`Dificultad reportada: ${p5Map[latest.p5_dificultad]}`);
       }
 
-      const details = items.length > 0 ? items.join('; ') : 'aplicaste la anticipación en tu rutina diaria';
-
-      if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
-      } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
-      }
+      const details = items.join('. ');
+      aplicando = activeCompletedCount === 1
+        ? `Autorreporte de tu práctica: ${details}.`
+        : `Autorreporte más reciente (de ${activeCompletedCount} prácticas realizadas): ${details}.`;
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Busca un momento del día en el que necesites ayudar a tu hijo a pasar de una actividad a otra, prepara lo necesario y avísale con tiempo.';
+    // 3. Tu siguiente paso: exclusivamente el último reto guardado
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando completes y registres tu práctica en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
@@ -281,106 +335,128 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
   const getMotivaInsights = () => {
     // 1. Lo que has aprendido
     const motProg = learnProgress['motiva'] || {};
-    const stepsCompleted = Object.keys(motProg.steps || {}).length;
-    let aprendido = 'Revisaste los principios para motivar a tu hijo con pequeños pasos y reconocer sus avances en el momento.';
-    if (motProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo elegir un primer paso posible, mostrarle cómo hacerlo, ofrecer ayuda necesaria y reconocer de inmediato sus avances.';
+    const attempts = motProg.quizAttempts || {};
+    const steps = motProg.steps || {};
+    const identifiedCount = Object.keys(attempts).filter(k => attempts[k]?.completed).length;
+    const stepsCompleted = Object.keys(steps).length;
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedCount > 0) {
+      aprendido = `Completaste ${identifiedCount} ${identifiedCount === 1 ? 'ejercicio' : 'ejercicios'} sobre cómo elegir un paso alcanzable, acompañar con ayuda ajustada y reconocer avances observados.`;
     } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste cómo comenzar con un paso pequeño que tu hijo pueda lograr y reconocer cada logro.';
+      aprendido = 'Revisaste las orientaciones para proponer pasos pequeños y ajustar el reto según la respuesta de tu hijo.';
     }
 
-    // 2. Cómo lo estás aplicando
+    // 2. Cómo lo estás aplicando (solo respuestas reales P2/P3/P4/P5 de prácticas realizadas)
     let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
+
       let items = [];
       if (latest.p2_paso_posible === 'si') {
         items.push('comenzaste con un paso que tu hijo podía lograr');
+      } else if (latest.p2_paso_posible === 'a_veces') {
+        items.push('a veces elegiste un paso que tu hijo podía lograr');
       } else if (latest.p2_paso_posible === 'me_costo') {
         items.push('reportaste dificultad para elegir un primer paso alcanzable');
       }
 
       if (latest.p3_reconocio_avances === 'si') {
-        items.push('reconociste sus avances en el momento');
+        items.push('reconociste sus avances cuando ocurrieron');
+      } else if (latest.p3_reconocio_avances === 'a_veces') {
+        items.push('reconociste algunos avances, aunque no siempre');
       } else if (latest.p3_reconocio_avances === 'no_hubo_avance') {
-        items.push('indicaste que todavía no hubo un avance que reconocer');
+        items.push('indicaste que no hubo un avance que reconocer');
       } else if (latest.p3_reconocio_avances === 'me_costo') {
-        items.push('te costó reconocer el avance en el momento');
+        items.push('reportaste dificultad para reconocer los avances');
       }
 
       const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
       if (p4.length > 0) {
         const p4TextMap = {
-          preparar_necesario: 'preparaste lo necesario',
-          instruccion_clara: 'diste una instrucción clara',
-          mostre_ayude: 'mostraste cómo hacerlo',
-          oportunidad_intentar: 'le diste oportunidad de intentar',
-          reconoci_avances: 'reconociste los avances',
-          segui_iniciativa: 'seguiste su iniciativa'
+          preparar_necesario: 'preparaste lo necesario antes de comenzar',
+          instruccion_clara: 'diste una instrucción clara y concreta',
+          mostre_primer_paso: 'mostraste cómo realizar el primer paso',
+          ofreci_ayuda: 'ofreciste ayuda para comenzar',
+          mostre_ayude: 'mostraste cómo hacerlo o ayudaste a comenzar',
+          oportunidad_intentar: 'le diste oportunidad de intentar el paso',
+          reconoci_avances: 'reconociste los avances que consiguió',
+          segui_iniciativa: 'seguiste su iniciativa durante el juego'
         };
         const p4Items = p4.map(k => p4TextMap[k]).filter(Boolean);
         if (p4Items.length > 0) {
-          items.push(`acciones aplicadas: ${p4Items.join(', ')}`);
+          items.push(`acciones reportadas: ${p4Items.join(', ')}`);
         }
       }
 
       if (latest.p5_dificultad === 'elegir_paso') {
-        items.push('identificaste como reto elegir un paso posible');
+        items.push('dificultad principal: elegir un paso posible');
       } else if (latest.p5_dificultad === 'dar_ayuda') {
-        items.push('identificaste como reto dar la ayuda necesaria');
+        items.push('dificultad principal: dar la ayuda necesaria');
       } else if (latest.p5_dificultad === 'reconocer_avance') {
-        items.push('identificaste como reto reconocer el avance');
+        items.push('dificultad principal: reconocer el avance');
       } else if (latest.p5_dificultad === 'no_exigir') {
-        items.push('identificaste como reto no exigir demasiado');
+        items.push('dificultad principal: no exigir demasiado');
+      } else if (latest.p5_dificultad === 'nada') {
+        items.push('dificultad principal: nada en particular');
       }
 
-      const details = items.length > 0 ? items.join('; ') : 'aplicaste la motivación con pasos pequeños en tu rutina diaria';
+      const details = items.length > 0 ? items.join('; ') : 'registraste una práctica de Motiva';
 
       if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
+        aplicando = `En tu práctica registrada: ${details}.`;
       } else {
         aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
       }
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Elige una actividad cotidiana sencilla, acompáñalo en un primer paso y reconoce su esfuerzo en el momento.';
+    // 3. Tu siguiente paso (último reto guardado del escenario)
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando realices tu misión pendiente en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
 
-  // Evolution message calculation for Practiquen juntos (según especificación 6. Practiquemos juntos.docx)
+  // Evolution message calculation for Practiquemos juntos (Habilidad 7 · especificación definitiva)
   const getPractiquenJuntosInsights = () => {
-    // 1. Lo que has aprendido
     const pjProg = learnProgress['practiquen_juntos'] || {};
-    const stepsCompleted = Object.keys(pjProg.steps || {}).length;
-    let aprendido = 'Revisaste los principios para acompañar el aprendizaje de tu hijo, ajustar la ayuda y retirarla poco a poco.';
-    if (pjProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo mostrar cuándo hace falta, darle tiempo para intentar, ajustar la ayuda a lo necesario y retirarla poco a poco.';
+    const attempts = pjProg.quizAttempts || {};
+    const steps = pjProg.steps || {};
+    const identifiedCount = Object.keys(attempts).filter(k => attempts[k]?.completed).length;
+    const stepsCompleted = Object.keys(steps).length;
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedCount > 0) {
+      aprendido = `Completaste ${identifiedCount} ${identifiedCount === 1 ? 'ejercicio' : 'ejercicios'} sobre cómo observar antes de intervenir, dar tiempo para intentar, ajustar la ayuda y retirarla poco a poco.`;
     } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste cómo dar oportunidad de intentar y acompañar solo en lo necesario.';
+      aprendido = 'Revisaste las orientaciones para acompañar la práctica y ajustar el apoyo según lo que tu hijo necesite.';
     }
 
     // 2. Cómo lo estás aplicando
     let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
+
       let items = [];
-      if (latest.p2_mostro_como === 'si') {
-        items.push('mostraste cómo hacerlo cuando lo necesitó');
-      } else if (latest.p2_mostro_como === 'me_costo') {
-        items.push('reportaste dificultad para mostrar el paso');
-      } else if (latest.p2_mostro_como === 'no_necesito_demostracion') {
-        items.push('tu hijo no necesitó demostración');
+      const p2Val = latest.p2_ajusto_ayuda || latest.ajustoAyuda;
+      if (p2Val === 'si') {
+        items.push('ajustaste la ayuda a lo que tu hijo necesitaba');
+      } else if (p2Val === 'a_veces') {
+        items.push('a veces lograste ajustar la ayuda a lo necesario');
+      } else if (p2Val === 'me_costo') {
+        items.push('reportaste dificultad para ajustar la ayuda');
+      } else if (p2Val === 'no_necesito_ayuda') {
+        items.push('en esa oportunidad tu hijo no necesitó ayuda');
       }
 
       if (latest.p3_dio_tiempo === 'si') {
-        items.push('le diste tiempo para intentar antes de intervenir');
+        items.push('le diste tiempo y oportunidad de intentar la acción');
+      } else if (latest.p3_dio_tiempo === 'a_veces') {
+        items.push('a veces le diste tiempo antes de intervenir');
       } else if (latest.p3_dio_tiempo === 'me_costo') {
-        items.push('reportaste dificultad para esperar su intento');
+        items.push('reportaste dificultad para dar tiempo antes de intervenir');
       }
 
       const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
@@ -390,133 +466,289 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
           instruccion_clara: 'diste una instrucción clara',
           mostre_como: 'mostraste cómo hacerlo',
           tiempo_intentar: 'le diste tiempo para intentar',
-          ajuste_ayuda: 'ajustaste tu ayuda',
-          reduje_ayuda: 'redujiste la ayuda cuando pudo avanzar',
+          ajuste_ayuda: 'ajustaste la ayuda',
+          reduje_ayuda: 'redujiste una ayuda cuando pudo avanzar',
           reconoci_esfuerzo: 'reconociste su esfuerzo o avance',
-          segui_iniciativa: 'seguiste su iniciativa'
+          segui_iniciativa: 'seguiste su iniciativa durante el juego',
+          elegi_paso: 'elegiste un paso que podía intentar'
         };
         const p4Items = p4.map(k => p4TextMap[k]).filter(Boolean);
         if (p4Items.length > 0) {
-          items.push(`acciones aplicadas: ${p4Items.join(', ')}`);
+          items.push(`acciones reportadas: ${p4Items.join(', ')}`);
         }
       }
 
       if (latest.p5_dificultad === 'mostrar_como') {
-        items.push('identificaste como reto mostrar cuándo hacía falta');
+        items.push('dificultad principal: mostrarle cómo cuando lo necesitaba');
       } else if (latest.p5_dificultad === 'dejar_intentar') {
-        items.push('identificaste como reto dejar que intentara');
+        items.push('dificultad principal: dejar que lo intentara');
       } else if (latest.p5_dificultad === 'ajustar_ayuda') {
-        items.push('identificaste como reto ajustar la ayuda');
+        items.push('dificultad principal: ajustar la ayuda');
       } else if (latest.p5_dificultad === 'reducir_ayuda') {
-        items.push('identificaste como reto reducir la ayuda poco a poco');
+        items.push('dificultad principal: reducir la ayuda poco a poco');
+      } else if (latest.p5_dificultad === 'nada') {
+        items.push('dificultad principal: nada en particular');
       }
 
-      const details = items.length > 0 ? items.join('; ') : 'aplicaste la práctica compartida en tu rutina diaria';
+      const details = items.length > 0 ? items.join('; ') : 'registraste una práctica de Practiquemos juntos';
 
       if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
+        aplicando = `En tu práctica registrada: ${details}.`;
       } else {
         aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
       }
     }
 
     // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'Elige una acción sencilla que tu hijo esté aprendiendo, dale tiempo para intentar y acompáñalo solo en lo necesario.';
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando realices tu misión pendiente en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
 
-  // Evolution message calculation for Pon límites (según especificación 8. Pon limites.docx)
+  // Evolution message calculation for Pon límites (Habilidad 9 · especificación definitiva)
   const getPonLimitesInsights = () => {
-    // 1. Lo que has aprendido
     const plProg = learnProgress['pon_limites'] || {};
-    const stepsCompleted = Object.keys(plProg.steps || {}).length;
-    let aprendido = 'Revisaste las orientaciones para establecer y sostener límites claros con respeto.';
-    if (plProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo comunicar una regla con pocas palabras, mantenerla con calma y sin ceder ante la protesta, cuidando la seguridad y enseñando una alternativa.';
+    const attempts = plProg.quizAttempts || {};
+    const steps = plProg.steps || {};
+    const identifiedCount = Object.keys(attempts).filter(k => attempts[k]?.completed).length;
+    const stepsCompleted = Object.keys(steps).length;
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedCount > 0) {
+      aprendido = `Completaste ${identifiedCount} ${identifiedCount === 1 ? 'ejercicio' : 'ejercicios'} sobre cómo expresar límites claros, sostener reglas apropiadas, proteger frente a riesgos, enseñar alternativas y reconocer aproximaciones.`;
     } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste los principios para expresar límites claros y sostenerlos con respeto ante la frustración o la queja.';
+      aprendido = 'Revisaste los contenidos educativos sobre expresar límites claros, sostener reglas apropiadas y proteger frente a riesgos.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando (Sec. 16 literal)
+    let aplicando = 'Todavía no has registrado una práctica. Cuando realices tu misión, podrás ver aquí las estrategias que utilizaste.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
-      const limiteReport = latest.p2_limite_claro === 'si'
-        ? 'comunicaste el límite con pocas palabras'
-        : latest.p2_limite_claro === 'a_veces'
-        ? 'expresaste el límite aunque con explicaciones adicionales'
-        : 'reportaste dificultad para decir el límite de forma concreta';
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
 
-      const sostenerReport = latest.p3_mantuvo_sin_ceder === 'si'
-        ? 'mantuviste lo acordado con calma y respeto'
-        : latest.p3_mantuvo_sin_ceder === 'no_hubo_protesta'
-        ? 'tu hijo colaboró sin protestar'
-        : latest.p3_mantuvo_sin_ceder === 'a_veces'
-        ? 'te costó sostener la regla ante la insistencia'
-        : 'cediste para terminar la protesta';
+      const parts = [];
+      if (latest.p2_limite_claro === 'si') parts.push('expresaste el límite de forma clara y concreta');
+      else if (latest.p2_limite_claro === 'a_veces') parts.push('a veces expresaste el límite de forma clara');
+      else if (latest.p2_limite_claro === 'me_costo') parts.push('reportaste dificultad para decir el límite de forma clara');
 
-      const details = `${limiteReport} y ${sostenerReport}`;
+      if (latest.p3_mantuvo_sin_ceder === 'si') parts.push('mantuviste el límite sin ceder ante la protesta');
+      else if (latest.p3_mantuvo_sin_ceder === 'no_hubo_protesta') parts.push('en esta oportunidad no hubo protesta');
+      else if (latest.p3_mantuvo_sin_ceder === 'a_veces') parts.push('a veces mantuviste el límite ante la protesta');
+      else if (latest.p3_mantuvo_sin_ceder === 'me_costo') parts.push('reportaste dificultad para sostener el límite ante la protesta');
 
-      if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
-      } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
+      const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
+      if (p4.length > 0) {
+        parts.push(`estrategias marcadas: ${p4.length}`);
       }
+
+      const p5Map = {
+        calma: 'mantener mi calma',
+        claridad: 'expresar un límite claro',
+        sostener: 'sostenerlo ante la protesta',
+        seguridad_alternativa: 'detener una conducta insegura y enseñar una alternativa',
+        nada: 'nada en particular'
+      };
+      if (p5Map[latest.p5_dificultad]) {
+        parts.push(`dificultad principal: ${p5Map[latest.p5_dificultad]}`);
+      }
+
+      const details = parts.join('; ');
+      aplicando = activeCompletedCount === 1
+        ? `En tu práctica registrada: ${details}.`
+        : `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
     }
 
-    // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'En otra oportunidad, elige un solo límite, exprésalo con pocas palabras y mantén la calma mientras acompañas la emoción de tu hijo.';
+    // 3. Tu siguiente paso (Sec. 16 literal)
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Elige una oportunidad cotidiana para practicar un límite claro y respetuoso.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
 
-  // Evolution message calculation for Da ejemplo (según especificación 7. Da ejemplo.docx)
+  // Evolution message calculation for Da ejemplo (Habilidad 5 · especificación definitiva)
   const getDaEjemploInsights = () => {
     // 1. Lo que has aprendido
     const deProg = learnProgress['da_ejemplo'] || {};
-    const stepsCompleted = Object.keys(deProg.steps || {}).length;
-    let aprendido = 'Revisaste las orientaciones para mostrar conductas cotidianas a tu hijo.';
-    if (deProg.quizCompleted || stepsCompleted >= 5) {
-      aprendido = 'Identificaste cómo mostrar un paso visible y concreto, invitar a intentar sin forzar y reconocer el esfuerzo.';
-    } else if (stepsCompleted > 0) {
-      aprendido = 'Revisaste los principios de modelar una sola acción visible en lugar de repetir una orden.';
+    const attempts = deProg.quizAttempts || {};
+    const steps = deProg.steps || {};
+    const identifiedKeys = Object.keys(attempts).filter(k => attempts[k]?.completed);
+    const reviewedCards = Boolean(steps.puedes_decir_hacer || steps.evita_conductas);
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedKeys.length > 0) {
+      aprendido = `Identificaste en ${identifiedKeys.length} ${identifiedKeys.length === 1 ? 'ejercicio' : 'ejercicios'} cómo mostrar una acción sencilla, invitar a intentar y reconocer el esfuerzo.`;
+      if (reviewedCards) {
+        aprendido += ' También revisaste las tarjetas de apoyo y qué evitar al dar ejemplo.';
+      }
+    } else if (reviewedCards || Object.keys(steps).length > 0) {
+      aprendido = 'Revisaste las orientaciones para mostrar un paso visible en lugar de repetir órdenes.';
     }
 
-    // 2. Cómo lo estás aplicando
-    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    // 2. Cómo lo estás aplicando: solo datos reales + herramientas P4 declaradas
+    let aplicando = 'Todavía no has registrado una práctica. Cuando realices tu misión, podrás ver aquí las herramientas que utilizaste.';
     if (activeCompletedCount > 0) {
-      const latest = activeLogs[0]?.answers || {};
-      
-      const modeloReport = latest.p2_paso_concreto === 'si'
-        ? 'mostraste un paso concreto y fácil de observar'
-        : latest.p2_paso_concreto === 'a_veces'
-        ? 'mostraste el paso aunque diste explicaciones adicionales'
-        : 'reportaste dificultad para mostrar una sola acción observable';
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
+      const dateStr = latestLog?.createdAt
+        ? new Date(latestLog.createdAt).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })
+        : '';
 
-      const oportunidadReport = latest.p3_oportunidad_intentar === 'si'
-        ? 'le diste la oportunidad de intentar'
-        : latest.p3_oportunidad_intentar === 'no_hubo_oportunidad'
-        ? 'no se dieron las condiciones para que probara'
-        : latest.p3_oportunidad_intentar === 'a_veces'
-        ? 'hiciste parte de la tarea por él'
-        : 'te costó darle espacio para intentar';
+      const p2Map = { si: 'Sí', a_veces: 'A veces', me_costo: 'Me costó' };
+      const p3Map = {
+        si: 'Sí',
+        a_veces: 'A veces',
+        me_costo: 'Me costó',
+        no_hubo_oportunidad: 'No hubo una oportunidad adecuada'
+      };
+      const toolMap = {
+        A: 'Seguí su iniciativa durante una interacción o juego',
+        B: 'Reconocí con un elogio específico',
+        C: 'Di una instrucción breve y concreta',
+        D: 'Preparé el ambiente o anticipé lo que iba a pasar',
+        E: 'Mostré cómo realizar una acción sencilla'
+      };
 
-      const details = `${modeloReport} y ${oportunidadReport}`;
+      const parts = [];
+      if (p2Map[latest.p2_paso_concreto]) parts.push(`Paso concreto visible: ${p2Map[latest.p2_paso_concreto]}`);
+      if (p3Map[latest.p3_oportunidad_intentar]) parts.push(`Oportunidad para intentar: ${p3Map[latest.p3_oportunidad_intentar]}`);
 
-      if (activeCompletedCount === 1) {
-        aplicando = `En tu registro: ${details}.`;
-      } else {
-        aplicando = `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
+      const tools = (Array.isArray(latest.p4_herramientas) ? latest.p4_herramientas : [])
+        .map(code => toolMap[code])
+        .filter(Boolean);
+      if (tools.length > 0) {
+        parts.push(`Herramientas declaradas: ${tools.join('; ')}`);
       }
+
+      const prefix = dateStr
+        ? `Práctica realizada (${dateStr}${activeCompletedCount > 1 ? ` · ${activeCompletedCount} en total` : ''}): `
+        : 'En tu práctica registrada: ';
+      aplicando = prefix + (parts.length > 0 ? parts.join('. ') + '.' : 'práctica registrada.');
     }
 
     // 3. Tu siguiente paso
-    const latestReto = activeLogs[0]?.evaluation?.reto;
-    const siguientePaso = latestReto || 'En otra situación cotidiana, muestra un paso diferente y deja espacio para que tu hijo participe.';
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando completes y registres tu práctica en Mi plan, verás aquí tu próximo reto.';
+
+    return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
+  };
+
+  // Evolution message calculation for Enseña qué hacer (Habilidad 8 · especificación definitiva)
+  const getEnsenaQueHacerInsights = () => {
+    const eqProg = learnProgress['ensena_que_hacer'] || {};
+    const attempts = eqProg.quizAttempts || {};
+    const steps = eqProg.steps || {};
+    const identifiedCount = Object.keys(attempts).filter(k => attempts[k]?.completed).length;
+    const stepsCompleted = Object.keys(steps).length;
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedCount > 0) {
+      aprendido = `Completaste ${identifiedCount} ${identifiedCount === 1 ? 'ejercicio' : 'ejercicios'} sobre cómo elegir y enseñar una conducta alternativa positiva, dar oportunidades de práctica y responder a los intentos.`;
+    } else if (stepsCompleted > 0) {
+      aprendido = 'Revisaste las orientaciones para enseñar qué puede hacer tu hijo en lugar de una conducta problemática.';
+    }
+
+    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    if (activeCompletedCount > 0) {
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
+
+      let items = [];
+      const p2Val = latest.p2_eligio_alternativa || latest.eligioAlternativa;
+      if (p2Val === 'si') items.push('elegiste una conducta adecuada para enseñarle');
+      else if (p2Val === 'a_veces') items.push('a veces pudiste elegir una conducta alternativa adecuada');
+      else if (p2Val === 'me_costo') items.push('reportaste dificultad para elegir una alternativa');
+      else if (p2Val === 'ya_tenia_alternativa') items.push('volviste a enseñar una alternativa previamente elegida');
+
+      const p3Val = latest.p3_oportunidad_practica || latest.oportunidadAlternativa;
+      if (p3Val === 'si') items.push('le diste oportunidad de intentar la alternativa');
+      else if (p3Val === 'a_veces') items.push('a veces le diste oportunidad de practicarla');
+      else if (p3Val === 'me_costo') items.push('reportaste dificultad para dar oportunidad de ensayo');
+
+      const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
+      if (p4.length > 0) {
+        items.push(`acciones declaradas en la práctica: ${p4.length}`);
+      }
+
+      const p5Map = {
+        elegir_alternativa: 'elegir una alternativa',
+        dar_oportunidad: 'darle oportunidad de practicarla',
+        ensenar_como: 'enseñarle cómo hacerlo',
+        reconocer_responder: 'reconocer o responder a su utilización',
+        nada: 'nada en particular'
+      };
+      if (p5Map[latest.p5_dificultad]) {
+        items.push(`dificultad principal: ${p5Map[latest.p5_dificultad]}`);
+      }
+
+      const details = items.length > 0 ? items.join('; ') : 'registraste una práctica de Enseña qué hacer';
+      aplicando = activeCompletedCount === 1
+        ? `En tu práctica registrada: ${details}.`
+        : `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
+    }
+
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando realices tu misión pendiente en Mi plan, verás aquí tu próximo reto.';
+
+    return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
+  };
+
+  // Evolution message calculation for Sé constante (Habilidad 10 · especificación definitiva)
+  const getSeConstanteInsights = () => {
+    const scProg = learnProgress['se_constante'] || {};
+    const attempts = scProg.quizAttempts || {};
+    const steps = scProg.steps || {};
+    const identifiedCount = Object.keys(attempts).filter(k => attempts[k]?.completed).length;
+    const stepsCompleted = Object.keys(steps).length;
+
+    let aprendido = 'Todavía no has explorado las actividades de esta habilidad.';
+    if (identifiedCount > 0) {
+      aprendido = `Completaste ${identifiedCount} ${identifiedCount === 1 ? 'ejercicio' : 'ejercicios'} sobre cómo seleccionar, combinar, mantener y adaptar las estrategias de CRECER en situaciones cotidianas.`;
+    } else if (stepsCompleted > 0) {
+      aprendido = 'Revisaste las orientaciones para mantener y adaptar las herramientas aprendidas en la vida cotidiana.';
+    }
+
+    let aplicando = 'Aún no has registrado prácticas de esta habilidad.';
+    if (activeCompletedCount > 0) {
+      const latestLog = activeCompletedLogs[0];
+      const latest = latestLog?.answers || {};
+
+      let items = [];
+      const p2Val = latest.p2_eligio_estrategias || latest.eligioEstrategias;
+      if (p2Val === 'si') items.push('elegiste las estrategias que necesitabas');
+      else if (p2Val === 'a_veces') items.push('a veces elegiste las estrategias adecuadas');
+      else if (p2Val === 'me_costo') items.push('reportaste dificultad para elegir qué estrategias usar');
+
+      const p3Val = latest.p3_mantuvo_ajusto || latest.mantuvoAjusto;
+      if (p3Val === 'si') items.push('mantuviste o ajustaste las estrategias según la situación');
+      else if (p3Val === 'a_veces') items.push('a veces pudiste mantener o ajustar las estrategias');
+      else if (p3Val === 'me_costo') items.push('reportaste dificultad para mantener o ajustar las estrategias');
+      else if (p3Val === 'no_necesario_ajustes') items.push('en esa oportunidad no fue necesario hacer ajustes');
+
+      const p4 = Array.isArray(latest.p4_acciones) ? latest.p4_acciones : [];
+      if (p4.length > 0) {
+        items.push(`estrategias declaradas: ${p4.length}`);
+      }
+
+      const p5Map = {
+        elegir_estrategias: 'elegir qué estrategias utilizar',
+        mantener_ajustar: 'mantenerlas o ajustarlas según la situación',
+        retomar_dificultad: 'retomarlas después de una dificultad',
+        otro_contexto: 'utilizarlas en otro momento o contexto',
+        nada: 'nada en particular'
+      };
+      if (p5Map[latest.p5_dificultad]) {
+        items.push(`dificultad principal: ${p5Map[latest.p5_dificultad]}`);
+      }
+
+      const details = items.length > 0 ? items.join('; ') : 'registraste una práctica de Sé constante';
+      aplicando = activeCompletedCount === 1
+        ? `En tu práctica registrada: ${details}.`
+        : `En tus ${activeCompletedCount} prácticas registradas, en la más reciente: ${details}.`;
+    }
+
+    const latestReto = activeCompletedLogs[0]?.evaluation?.reto;
+    const siguientePaso = latestReto || 'Cuando realices tu última misión en Mi plan, verás aquí tu próximo reto.';
 
     return { logrando: aprendido, fortaleciendo: aplicando, siguientePaso };
   };
@@ -555,7 +787,65 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
     ? getPonLimitesInsights()
     : activeSkillId === 'da_ejemplo'
     ? getDaEjemploInsights()
+    : activeSkillId === 'ensena_que_hacer'
+    ? getEnsenaQueHacerInsights()
+    : activeSkillId === 'se_constante'
+    ? getSeConstanteInsights()
     : getGenericInsights();
+
+  // Modal de graduación (Sec. 14 y 14.1 · textos literales exactos, sin certificado clínico ni puntaje)
+  const graduationModalNode = showGraduationModal ? (
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 animate-fadeIn">
+      <div className="bg-white rounded-3xl max-w-sm w-full p-6 border border-[#B2EBF2] shadow-xl space-y-4 relative">
+        <button
+          type="button"
+          onClick={() => setShowGraduationModal(false)}
+          className="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200 flex items-center justify-center cursor-pointer"
+          aria-label="Cerrar"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        <div className="flex flex-col items-center text-center space-y-2 pt-1">
+          <div className="w-14 h-14 rounded-2xl bg-[#EBF7F5] border border-[#B2EBF2] flex items-center justify-center text-[#00A896]">
+            <Award className="w-7 h-7" />
+          </div>
+          <h2 className="text-2xl font-black text-[#0F2942] tracking-tight">
+            ¡Felicitaciones!
+          </h2>
+          <p className="text-sm font-extrabold text-[#00A896]">
+            Completaste tu recorrido en CRECER
+          </p>
+        </div>
+
+        <div className="space-y-3 text-xs sm:text-sm text-slate-700 leading-relaxed text-center">
+          <p>
+            A lo largo de estas diez habilidades aprendiste herramientas para conectar con tu hijo, reconocer sus avances, enseñarle nuevas conductas y establecer límites con respeto.
+          </p>
+          <p>
+            Ahora tienes estrategias que puedes utilizar, combinar y adaptar a las situaciones de cada día.
+          </p>
+          <p>
+            Habrá momentos fáciles y otros difíciles. Lo importante es seguir practicando, reconocer tus avances y retomar lo aprendido cuando lo necesites.
+          </p>
+        </div>
+
+        <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-2xl p-3 text-center">
+          <p className="text-sm font-black text-[#0F2942]">
+            ¡CRECER continúa contigo!
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowGraduationModal(false)}
+          className="w-full bg-[#00A896] hover:bg-[#009282] text-white font-extrabold text-sm py-3.5 px-6 rounded-full shadow-sm transition-all cursor-pointer"
+        >
+          Continuar en Mi progreso
+        </button>
+      </div>
+    </div>
+  ) : null;
 
   // VISTA 2: DETALLE DE HABILIDAD SELECCIONADA
   if (selectedSkillDetail) {
@@ -570,10 +860,14 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
 
     return (
       <div className="flex flex-col bg-slate-50 w-full relative pb-24 animate-fadeIn">
+        {graduationModalNode}
         {/* Header con botón atrás */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-3 flex items-center justify-between">
           <button 
-            onClick={() => setSelectedSkillDetail(null)}
+            onClick={() => {
+              setSelectedSkillDetail(null);
+              onClearInitialSkill?.();
+            }}
             className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-all cursor-pointer"
             aria-label="Volver a lista"
           >
@@ -584,15 +878,11 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
               Crecer
             </span>
             <span className="text-[11px] font-semibold text-slate-500">
-              {currentSkill.badge || `Habilidad ${currentSkill.number} de 9`}
+              {currentSkill.badge || `Habilidad ${currentSkill.number} de 10`}
             </span>
           </div>
           <div className="w-10 h-10 flex items-center justify-center text-xl">
-            {isConecta || isElogia || isHablaClaro || isAnticipate || isMotiva || isPractiquenJuntos || isPonLimites || isDaEjemplo ? (
-              <img src="/conecta/sprout_logo.png" alt="Sprout" className="w-7 h-7 object-contain" />
-            ) : (
-              <span>{currentSkill.emoji || '⭐'}</span>
-            )}
+            <img src="/conecta/sprout_logo.png" alt="Sprout" className="w-7 h-7 object-contain" />
           </div>
         </header>
 
@@ -654,9 +944,7 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
                     <span className="text-[11px] font-bold text-slate-700">Lo que has aprendido</span>
                   </div>
                   <span className="text-2xl font-black text-[#0F2942]">
-                    {Object.keys(learnProgress[activeSkillId]?.steps || {}).length > 0 
-                      ? Object.keys(learnProgress[activeSkillId]?.steps || {}).length 
-                      : (isConecta || isElogia || isHablaClaro || isAnticipate || isMotiva || isPractiquenJuntos ? 3 : 1)}
+                    {Object.keys(learnProgress[activeSkillId]?.steps || {}).length}
                   </span>
                   <span className="text-[11px] text-slate-500 font-medium">pasos completados</span>
                 </div>
@@ -686,9 +974,9 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />
                     <div className="flex flex-col">
                       <span className="text-[11px] font-bold text-emerald-900 uppercase">
-                        {isConecta || isElogia || isHablaClaro || isAnticipate || isMotiva || isPractiquenJuntos ? 'Lo que has aprendido' : 'Lo que estás logrando'}
+                        Lo que has aprendido
                       </span>
-                      <p className="text-xs text-slate-700 font-medium leading-relaxed">{insights.logrando}</p>
+                      <p className="text-xs text-slate-700 font-medium leading-relaxed whitespace-pre-line">{insights.logrando}</p>
                     </div>
                   </div>
 
@@ -696,9 +984,9 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
                     <Sparkles className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
                     <div className="flex flex-col">
                       <span className="text-[11px] font-bold text-blue-900 uppercase">
-                        {isConecta || isElogia || isHablaClaro || isAnticipate || isMotiva || isPractiquenJuntos ? 'Cómo lo estás aplicando' : 'Lo que estás fortaleciendo'}
+                        Cómo lo estás aplicando
                       </span>
-                      <p className="text-xs text-slate-700 font-medium leading-relaxed">{insights.fortaleciendo}</p>
+                      <p className="text-xs text-slate-700 font-medium leading-relaxed whitespace-pre-line">{insights.fortaleciendo}</p>
                     </div>
                   </div>
 
@@ -803,6 +1091,7 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
   // VISTA 1: MI PROGRESO (VISTA GENERAL CON LAS 10 HABILIDADES)
   return (
     <div className="flex flex-col bg-slate-50 w-full relative pb-24 animate-fadeIn">
+      {graduationModalNode}
       {/* Header */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-100 px-4 py-3 flex items-center justify-between">
         <div className="flex flex-col">
@@ -830,6 +1119,32 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
           </p>
         </div>
 
+        {/* Tarjeta de cierre del recorrido (solo si H1–H10 están completadas con práctica real) */}
+        {graduationStatus.eligible && (
+          <div className="bg-[#EBF7F5] border border-[#B2EBF2] rounded-3xl p-4 shadow-xs flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-2xl bg-white border border-[#B2EBF2] flex items-center justify-center text-[#00A896] shrink-0">
+                <Award className="w-6 h-6" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-xs font-black text-[#0F2942]">
+                  ¡Felicitaciones!
+                </span>
+                <span className="text-[11px] font-semibold text-slate-600">
+                  Completaste tu recorrido en CRECER
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowGraduationModal(true)}
+              className="px-3.5 py-2 rounded-full bg-[#00A896] hover:bg-[#009282] text-white text-xs font-extrabold shrink-0 cursor-pointer"
+            >
+              Ver mensaje
+            </button>
+          </div>
+        )}
+
         {/* Resumen General 2 Cards */}
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-1">
@@ -847,7 +1162,7 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
               <span className="text-[11px] font-bold text-slate-700">Estoy practicando</span>
             </div>
             <span className="text-2xl font-black text-[#0F2942]">
-              {totalCompletedPractices > 0 ? totalCompletedPractices : '1'}
+              {totalCompletedPractices}
             </span>
             <span className="text-[11px] text-slate-500 font-medium">prácticas realizadas</span>
           </div>
@@ -863,16 +1178,11 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
           </div>
 
           {learnSkills.map((skill) => {
-            const isSkillConecta = skill.id === 'conecta';
-            const isSkillElogia = skill.id === 'elogia';
-            const isSkillHabla = skill.id === 'habla_claro';
-            const isSkillAnticipate = skill.id === 'anticipate';
-            const isSkillMotiva = skill.id === 'motiva';
-            const isSkillPractiquenJuntos = skill.id === 'practiquen_juntos';
-            const isSkillPonLimites = skill.id === 'pon_limites';
-            const isSkillDaEjemplo = skill.id === 'da_ejemplo';
-            const isSkillUnified = isSkillConecta || isSkillElogia || isSkillHabla || isSkillAnticipate || isSkillMotiva || isSkillPractiquenJuntos || isSkillPonLimites || isSkillDaEjemplo;
-            const isSkillActive = isSkillUnified || learnProgress[skill.id];
+            const skillStepsCount = Object.keys(learnProgress[skill.id]?.steps || {}).length;
+            const skillRealizedCount = logs.filter(l => l.skillId === skill.id && l.status === 'Realizada').length;
+            const isCompleted = Boolean(completedSkills[skill.id]?.completed) || skillRealizedCount > 0;
+            const filledBars = isCompleted ? 5 : Math.min(4, Math.ceil((skillStepsCount / 5) * 4));
+            const isSkillUnified = true;
 
             return (
               <button
@@ -910,13 +1220,16 @@ export default function ProgressScreen({ onSelectSkillToLearn, onRegisterPractic
                       {skill.subtitle}
                     </span>
 
-                    {/* Segmentos de progreso */}
+                    {/* Segmentos de progreso basados en datos reales */}
                     <div className="flex items-center gap-1 mt-2">
-                      <div className={`h-2 w-5 rounded-full ${isSkillActive ? (isSkillConecta || isSkillElogia ? 'bg-[#00A896]' : 'bg-amber-500') : 'bg-slate-200'}`} />
-                      <div className={`h-2 w-5 rounded-full ${isSkillActive ? (isSkillConecta ? 'bg-[#00A896]' : 'bg-amber-500') : 'bg-slate-200'}`} />
-                      <div className={`h-2 w-5 rounded-full ${isSkillActive ? (isSkillConecta ? 'bg-[#00A896]/60' : 'bg-amber-500/60') : 'bg-slate-200'}`} />
-                      <div className="h-2 w-5 rounded-full bg-slate-200" />
-                      <div className="h-2 w-5 rounded-full bg-slate-200" />
+                      {[1, 2, 3, 4, 5].map((seg) => (
+                        <div
+                          key={seg}
+                          className={`h-2 w-5 rounded-full ${
+                            seg <= filledBars ? 'bg-[#00A896]' : 'bg-slate-200'
+                          }`}
+                        />
+                      ))}
                     </div>
                   </div>
                 </div>

@@ -10,36 +10,40 @@ import {
   Sun, 
   Sunset, 
   Moon, 
-  Play, 
   CheckCircle2, 
   Sparkles,
   Award
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
 // Dots pagination count for Conecta y juega
 const TOTAL_DOTS = 9;
 
-export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
+export default function ConectaSkillScreen({ initialStep = null, onBack, onComplete, onGoToPlan }) {
   // Step index: 0 = Intro, 1 = Mira qué pasa, 2 = Elige, 3 = Mira cómo se hace, 
   // 4 = Practica, 5 = Puedes decir o hacer, 6 = Evita, 7 = Pruébalo hoy, 8 = ¡Listo!
-  const [currentStep, setCurrentStep] = useState(0);
+  const [currentStep, setCurrentStep] = useState(typeof initialStep === 'number' ? initialStep : 0);
 
   // --- Step 2 (Elige) state ---
   const [step2Selection, setStep2Selection] = useState(null); // 'a' | 'b' | 'c'
   const [step2FeedbackVisible, setStep2FeedbackVisible] = useState(false);
 
-  // --- Step 3 (Mira cómo se hace) audio / demo state ---
-  const [activeAudioPanel, setActiveAudioPanel] = useState(null);
-
   // --- Step 4 (Practica) state ---
   const [activeActivity, setActiveActivity] = useState('bloques'); // 'bloques' | 'carros' | 'dibujar' | 'munecos'
   const [step4Selections, setStep4Selections] = useState({}); // { [activityId]: optionId }
   const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({}); // { [activityId]: boolean }
+  const [step4VerifiedCorrect, setStep4VerifiedCorrect] = useState({}); // { [activityId]: boolean }
 
   // --- Step 7 (Pruébalo hoy) state ---
   const [selectedDuration, setSelectedDuration] = useState('5min'); // '2min' | '5min'
   const [selectedMoment, setSelectedMoment] = useState('tarde'); // 'manana' | 'tarde' | 'noche' | 'despues'
+
+  const getMomentLabel = (momentId) => {
+    if (momentId === 'manana') return 'Mañana';
+    if (momentId === 'tarde') return 'Tarde';
+    if (momentId === 'noche') return 'Noche';
+    return 'Elegir después';
+  };
 
   // Navigation handlers
   const handlePrev = () => {
@@ -58,15 +62,16 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     }
   };
 
-  // Step 2 selection handler
+  // Step 2 selection handler (selección neutral; retroalimentación al pulsar "Ver mi respuesta")
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
+    setStep2FeedbackVisible(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
     setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('conecta', 'elige_bloques', 'identificado');
-    } else {
-      recordLearningStep('conecta', 'elige_bloques', 'practicando');
-    }
+    recordQuizAttempt('conecta', 'elige_bloques', step2Selection, step2Selection === 'b');
   };
 
   const handleRetryStep2 = () => {
@@ -74,15 +79,21 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
     setStep2FeedbackVisible(false);
   };
 
-  // Step 4 selection handler
+  // Step 4 selection handler (selección neutral; retroalimentación al pulsar "Ver mi respuesta")
   const handleSelectStep4 = (optionId) => {
     setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
+    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const handleVerifyStep4 = () => {
+    const chosen = step4Selections[activeActivity];
+    if (!chosen) return;
+    const isCorrect = chosen === 'b';
     setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    if (optionId === 'b') {
-      recordLearningStep('conecta', `practica_${activeActivity}`, 'identificado');
-    } else {
-      recordLearningStep('conecta', `practica_${activeActivity}`, 'practicando');
+    if (isCorrect) {
+      setStep4VerifiedCorrect(prev => ({ ...prev, [activeActivity]: true }));
     }
+    recordQuizAttempt('conecta', `practica_${activeActivity}`, chosen, isCorrect);
   };
 
   const handleRetryStep4 = () => {
@@ -96,20 +107,17 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
       id: 'conecta_5_minutos_juntos',
       habitKey: 'conecta_5_minutos_juntos',
       skillId: 'conecta',
-      title: `${selectedDuration === '2min' ? '2' : '5'} minutos juntos`,
+      title: '5 minutos juntos',
       skillTitle: 'Conecta y juega',
       description: 'Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.',
       duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
       durationMinutes: selectedDuration === '2min' ? 2 : 5,
-      timeOfDay: selectedMoment === 'manana' ? 'Mañana' 
-                : selectedMoment === 'tarde' ? 'Tarde' 
-                : selectedMoment === 'noche' ? 'Noche' 
-                : 'Elegir después',
+      timeOfDay: getMomentLabel(selectedMoment),
       status: 'Pendiente',
       icon: '/conecta/icon_blocks.png'
     };
     savePlanHabit(habitData);
-    recordLearningStep('conecta', 'mision_programada', 'completado');
+    recordLearningStep('conecta', 'mision_programada', 'revisado');
     setCurrentStep(8); // Ir a pantalla ¡Listo!
   };
 
@@ -121,59 +129,43 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
       image: '/conecta/practica_bloques.png',
       question: '¿Qué podrías decir para acompañar su juego?',
       options: [
-        { id: 'a', text: 'A. Pon ese bloque arriba.', isCorrect: false, feedback: 'Le estás indicando dónde colocarlo. Prueba observar cómo está construyendo.' },
-        { id: 'b', text: 'B. Estás poniendo un bloque encima de otro.', isCorrect: true, feedback: '¡Muy bien! Describiste lo que hace sin cambiar su construcción.' },
-        { id: 'c', text: 'C. Haz una torre más alta.', isCorrect: false, feedback: 'Estás proponiendo una meta nueva. En este momento buscamos seguir su iniciativa.' }
+        { id: 'a', text: 'A. «Pon ese bloque arriba».', isCorrect: false, feedback: 'Le estás indicando dónde colocarlo. Prueba observar cómo está construyendo.' },
+        { id: 'b', text: 'B. «Estás poniendo un bloque encima de otro».', isCorrect: true, feedback: '¡Muy bien! Describiste lo que hace sin cambiar su construcción.' },
+        { id: 'c', text: 'C. «Haz una torre más alta».', isCorrect: false, feedback: 'Estás proponiendo una meta nueva. En este momento buscamos seguir su iniciativa.' }
       ]
     },
     carros: {
       name: 'Carros',
       icon: '/conecta/tab_carros.png',
-      image: '/conecta/card_describe.png',
+      image: '/conecta/practica_carros.png',
       question: '¿Qué podrías decir para acompañar su juego?',
       options: [
-        { id: 'a', text: 'A. Haz que el carro vaya más rápido.', isCorrect: false, feedback: 'Así le estás diciendo cómo jugar. Prueba observar lo que está haciendo.' },
-        { id: 'b', text: 'B. Tu carro está recorriendo el piso.', isCorrect: true, feedback: '¡Muy bien! Comentaste lo que hace sin cambiar su juego.' },
-        { id: 'c', text: 'C. Ahora lleva el carro al garaje.', isCorrect: false, feedback: 'Le estás indicando qué hacer después. En este momento buscamos seguir su iniciativa.' }
+        { id: 'a', text: 'A. «Haz que el carro vaya más rápido».', isCorrect: false, feedback: 'Así le estás diciendo cómo jugar. Prueba observar lo que está haciendo.' },
+        { id: 'b', text: 'B. «Tu carro está recorriendo el piso».', isCorrect: true, feedback: '¡Muy bien! Comentaste lo que hace sin cambiar su juego.' },
+        { id: 'c', text: 'C. «Ahora lleva el carro al garaje».', isCorrect: false, feedback: 'Le estás indicando qué hacer después. En este momento buscamos seguir su iniciativa.' }
       ]
     },
     dibujar: {
       name: 'Dibujar',
       icon: '/conecta/tab_dibujar.png',
-      image: '/conecta/tab_dibujar.png',
+      image: '/conecta/practica_dibujar.png',
       question: '¿Qué podrías decir para acompañar su juego?',
       options: [
-        { id: 'a', text: 'A. Dibuja un árbol.', isCorrect: false, feedback: 'Le estás diciendo qué dibujar. En este momento queremos dejar que él decida.' },
-        { id: 'b', text: 'B. Estás haciendo muchas líneas de colores.', isCorrect: true, feedback: '¡Eso es! Describiste lo que está haciendo sin cambiar su dibujo.' },
-        { id: 'c', text: 'C. Pinta también aquí.', isCorrect: false, feedback: 'Así estás dirigiendo su dibujo. Prueba comentar lo que ya está haciendo.' }
+        { id: 'a', text: 'A. «Dibuja un árbol».', isCorrect: false, feedback: 'Le estás diciendo qué dibujar. En este momento queremos dejar que él decida.' },
+        { id: 'b', text: 'B. «Estás haciendo muchas líneas de colores».', isCorrect: true, feedback: '¡Eso es! Describiste lo que está haciendo sin cambiar su dibujo.' },
+        { id: 'c', text: 'C. «Pinta también aquí».', isCorrect: false, feedback: 'Así estás dirigiendo su dibujo. Prueba comentar lo que ya está haciendo.' }
       ]
     },
     munecos: {
       name: 'Muñecos',
       icon: '/conecta/tab_munecos.png',
-      image: '/conecta/card_responde.png',
+      image: '/conecta/practica_munecos.png',
       question: '¿Qué podrías decir para acompañar su juego?',
       options: [
-        { id: 'a', text: 'A. Ahora dale de comer.', isCorrect: false, feedback: 'Estás proponiendo qué debe pasar después. Prueba seguir la historia que está creando.' },
-        { id: 'b', text: 'B. Estás acostando a tu muñeco.', isCorrect: true, feedback: '¡Muy bien! Describiste lo que hace sin cambiar su juego.' },
-        { id: 'c', text: 'C. No, primero tienes que bañarlo.', isCorrect: false, feedback: 'Así estás corrigiendo su manera de jugar. Deja que él decida cómo continúa la historia.' }
+        { id: 'a', text: 'A. «Ahora dale de comer».', isCorrect: false, feedback: 'Estás proponiendo qué debe pasar después. Prueba seguir la historia que está creando.' },
+        { id: 'b', text: 'B. «Estás acostando a tu muñeco».', isCorrect: true, feedback: '¡Muy bien! Describiste lo que hace sin cambiar su juego.' },
+        { id: 'c', text: 'C. «No, primero tienes que bañarlo».', isCorrect: false, feedback: 'Así estás corrigiendo su manera de jugar. Deja que él decida cómo continúa la historia.' }
       ]
-    }
-  };
-
-  // Synthesize audio sample for Step 3 panels
-  const playSampleAudio = (panelId, phrase) => {
-    setActiveAudioPanel(panelId);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(phrase);
-      utterance.lang = 'es-ES';
-      utterance.rate = 0.9;
-      utterance.onend = () => setActiveAudioPanel(null);
-      utterance.onerror = () => setActiveAudioPanel(null);
-      window.speechSynthesis.speak(utterance);
-    } else {
-      setTimeout(() => setActiveAudioPanel(null), 2500);
     }
   };
 
@@ -460,7 +452,19 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             )}
 
             {/* Botón de acción */}
-            {step2FeedbackVisible && step2Selection !== 'b' ? (
+            {!step2FeedbackVisible ? (
+              <button
+                disabled={!step2Selection}
+                onClick={handleVerifyStep2}
+                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
+                  step2Selection
+                    ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white cursor-pointer'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <span>Ver mi respuesta</span>
+              </button>
+            ) : step2Selection !== 'b' ? (
               <button
                 onClick={handleRetryStep2}
                 className="mt-1 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -470,13 +474,8 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               </button>
             ) : (
               <button
-                disabled={!step2FeedbackVisible || step2Selection !== 'b'}
                 onClick={handleNext}
-                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
-                  step2Selection === 'b'
-                    ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
+                className="mt-1 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
                 <span>Continuar</span>
                 <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -697,7 +696,19 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
             </div>
 
             {/* Botón de acción */}
-            {step4FeedbackVisible[activeActivity] && step4Selections[activeActivity] !== 'b' ? (
+            {!step4FeedbackVisible[activeActivity] ? (
+              <button
+                disabled={!step4Selections[activeActivity]}
+                onClick={handleVerifyStep4}
+                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
+                  step4Selections[activeActivity]
+                    ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white cursor-pointer'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <span>Ver mi respuesta</span>
+              </button>
+            ) : step4Selections[activeActivity] !== 'b' ? (
               <button
                 onClick={handleRetryStep4}
                 className="mt-1 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -707,13 +718,8 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
               </button>
             ) : (
               <button
-                disabled={!step4FeedbackVisible[activeActivity] || step4Selections[activeActivity] !== 'b'}
                 onClick={handleNext}
-                className={`mt-1 w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all ${
-                  step4Selections[activeActivity] === 'b'
-                    ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white cursor-pointer'
-                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                }`}
+                className="mt-1 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
                 <span>Continuar</span>
                 <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
@@ -948,7 +954,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                     Tu misión:
                   </span>
                   <h3 className="text-xl font-black text-[#0F2942] tracking-tight">
-                    {selectedDuration === '2min' ? '2' : '5'} minutos juntos
+                    5 minutos juntos
                   </h3>
                   <p className="text-xs sm:text-sm font-medium text-slate-700 mt-0.5">
                     Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.
@@ -1128,7 +1134,7 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   </div>
                   <div className="flex flex-col">
                     <h4 className="text-base font-extrabold text-[#0F2942]">
-                      {selectedDuration === '2min' ? '2' : '5'} minutos juntos
+                      5 minutos juntos
                     </h4>
                     <p className="text-xs text-slate-500 font-medium leading-tight mt-0.5">
                       Deja que tu hijo elija un juego seguro. Acompáñalo sin dirigir.
@@ -1161,8 +1167,8 @@ export default function ConectaSkillScreen({ onBack, onComplete, onGoToPlan }) {
                   </div>
                   <div className="flex flex-col">
                     <span className="text-[10px] text-slate-400 font-bold uppercase">Momento del día</span>
-                    <span className="text-xs font-extrabold text-slate-800 capitalize">
-                      {selectedMoment === 'despues' ? 'Por definir' : selectedMoment}
+                    <span className="text-xs font-extrabold text-slate-800">
+                      {getMomentLabel(selectedMoment)}
                     </span>
                   </div>
                 </div>

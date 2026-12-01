@@ -13,7 +13,7 @@ import {
   Sparkles, 
   Award
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
 // Total de pasos del recorrido (0 a 8)
 const TOTAL_DOTS = 9;
@@ -31,10 +31,11 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
   const [activeActivity, setActiveActivity] = useState('pedir_objeto'); // 'pedir_objeto' | 'esperar_turno' | 'corregir_error' | 'lavarse_manos'
   const [step4Selections, setStep4Selections] = useState({});
   const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({});
+  const [step4Completed, setStep4Completed] = useState({});
 
-  // --- Step 7 (Pruébalo hoy) state ---
-  const [selectedDuration, setSelectedDuration] = useState('2min'); // '2min' | '5min'
-  const [selectedMoment, setSelectedMoment] = useState('tarde'); // 'manana' | 'tarde' | 'noche' | 'despues'
+  // --- Step 7 (Pruébalo hoy) state (sin preselección obligatoria) ---
+  const [selectedDuration, setSelectedDuration] = useState(null); // null | '2min' | '5min'
+  const [selectedMoment, setSelectedMoment] = useState(null); // null | 'manana' | 'tarde' | 'noche' | 'despues'
 
   // Navigation handlers
   const handlePrev = () => {
@@ -53,15 +54,16 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
     }
   };
 
-  // Step 2 selection handler
+  // Step 2 selection handler (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
+    setStep2FeedbackVisible(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
     setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('da_ejemplo', 'elige_guardar_bloques', 'identificado');
-    } else {
-      recordLearningStep('da_ejemplo', 'elige_guardar_bloques', 'practicando');
-    }
+    recordQuizAttempt('da_ejemplo', 'elige_guardar_bloques', step2Selection, step2Selection === 'b');
   };
 
   const handleRetryStep2 = () => {
@@ -69,11 +71,21 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
     setStep2FeedbackVisible(false);
   };
 
-  // Step 4 selection handlers
+  // Step 4 selection handlers (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep4 = (activityId, optionId) => {
     setStep4Selections(prev => ({ ...prev, [activityId]: optionId }));
+    setStep4FeedbackVisible(prev => ({ ...prev, [activityId]: false }));
+  };
+
+  const handleVerifyStep4 = (activityId) => {
+    const chosen = step4Selections[activityId];
+    if (!chosen) return;
+    const isCorrect = Boolean(practiceActivities[activityId]?.options?.find(o => o.id === chosen)?.isCorrect);
     setStep4FeedbackVisible(prev => ({ ...prev, [activityId]: true }));
-    recordLearningStep('da_ejemplo', `practica_${activityId}`, optionId);
+    if (isCorrect) {
+      setStep4Completed(prev => ({ ...prev, [activityId]: true }));
+    }
+    recordQuizAttempt('da_ejemplo', `practica_${activityId}`, chosen, isCorrect);
   };
 
   const handleRetryStep4 = (activityId) => {
@@ -81,21 +93,26 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
     setStep4FeedbackVisible(prev => ({ ...prev, [activityId]: false }));
   };
 
-  // Step 7 save mission
+  // Step 7 save mission (idempotente con id/habitKey/skillTitle y status 'Pendiente')
   const handleSaveMission = () => {
+    if (!selectedDuration || !selectedMoment) return;
     const habitData = {
+      id: 'da_ejemplo_muestra_como_se_hace',
+      habitKey: 'da_ejemplo_muestra_como_se_hace',
       skillId: 'da_ejemplo',
+      skillTitle: 'Da ejemplo',
       title: 'Tu misión: muestra cómo se hace',
       description: 'Elige una situación cotidiana en la que quieras enseñar una conducta a tu hijo. Muéstrale un paso sencillo, invítalo a intentarlo y reconoce lo que haga. Puedes aprovechar lo que ya aprendiste: conectar y jugar, elogiar, hablar claro y anticipar. No tienes que usar todas las habilidades; aplica las que resulten útiles en ese momento.',
       duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
       durationMinutes: selectedDuration === '2min' ? 2 : 5,
       timeOfDay: selectedMoment === 'manana' ? 'Mañana' : selectedMoment === 'tarde' ? 'Tarde' : selectedMoment === 'noche' ? 'Noche' : 'Elegir después',
       category: 'communication',
-      status: 'pending',
+      status: 'Pendiente',
+      icon: '/conecta/sprout_logo.png',
       createdAt: new Date().toISOString()
     };
     savePlanHabit(habitData);
-    recordLearningStep('da_ejemplo', 'mision_creada', 'guardada');
+    recordLearningStep('da_ejemplo', 'mision_creada', 'revisado');
     setCurrentStep(8);
   };
 
@@ -224,11 +241,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
   };
 
   const activityKeys = ['pedir_objeto', 'esperar_turno', 'corregir_error', 'lavarse_manos'];
-  const allActivitiesCorrect = activityKeys.every(k => {
-    const sel = step4Selections[k];
-    const opts = practiceActivities[k].options;
-    return opts.find(o => o.id === sel)?.isCorrect;
-  });
+  const allActivitiesCorrect = activityKeys.every(k => Boolean(step4Completed[k]));
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col max-w-md mx-auto w-full relative pb-10 animate-fadeIn">
@@ -247,7 +260,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
             Crecer
           </span>
           <span className="text-[11px] font-semibold text-slate-500">
-            Habilidad 7 de 9 · Da ejemplo
+            Habilidad 5 de 10 · Da ejemplo
           </span>
         </div>
 
@@ -281,7 +294,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
           <div className="flex flex-col gap-4 animate-fadeIn">
             <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs flex flex-col items-center text-center">
               <span className="text-xs font-bold text-[#00A896] uppercase tracking-wider bg-[#EBF7F5] px-3 py-1 rounded-full mb-3">
-                Habilidad 7 de 9 · Da ejemplo
+                Habilidad 5 de 10 · Da ejemplo
               </span>
               <h1 className="text-2xl font-black text-[#0F2942] tracking-tight mb-2">
                 Da ejemplo
@@ -451,18 +464,12 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
                       key={opt.id}
                       onClick={() => handleSelectStep2(opt.id)}
                       className={`w-full p-3.5 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
-                        isSelected 
-                          ? opt.isCorrect 
-                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' 
-                            : 'bg-rose-50 border-rose-300 shadow-xs'
+                        isSelected ? (step2FeedbackVisible ? (opt.isCorrect ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' : 'bg-rose-50 border-rose-300 shadow-xs') : 'bg-[#EBF7F5]/60 border-[#00A896] shadow-xs')
                           : 'bg-white border-slate-200 hover:border-slate-300'
                       }`}
                     >
                       <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 mt-0.5 ${
-                        isSelected 
-                          ? opt.isCorrect 
-                            ? 'bg-[#00A896] text-white' 
-                            : 'bg-rose-500 text-white' 
+                        isSelected ? (step2FeedbackVisible ? (opt.isCorrect ? 'bg-[#00A896] text-white' : 'bg-rose-500 text-white') : 'bg-[#00A896] text-white') 
                           : 'bg-slate-100 text-slate-700'
                       }`}>
                         {opt.label}
@@ -474,6 +481,16 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
                   );
                 })}
               </div>
+
+              {!step2FeedbackVisible && (
+                <button
+                  onClick={handleVerifyStep2}
+                  disabled={!step2Selection}
+                  className={`mt-3 w-full py-3.5 px-4 font-extrabold rounded-2xl transition-all flex items-center justify-center gap-2 ${step2Selection ? 'bg-[#00A896] hover:bg-[#008980] text-white shadow-sm cursor-pointer' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                >
+                  <span>Ver mi respuesta</span>
+                </button>
+              )}
 
               {/* Retroalimentación inmediata */}
               {step2FeedbackVisible && step2Selection && (
@@ -517,9 +534,9 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
 
             <button
               onClick={handleNext}
-              disabled={step2Selection !== 'b'}
+              disabled={!step2FeedbackVisible || step2Selection !== 'b'}
               className={`w-full py-3.5 px-4 font-extrabold rounded-2xl transition-all flex items-center justify-center gap-2 ${
-                step2Selection === 'b'
+                step2FeedbackVisible && step2Selection === 'b'
                   ? 'bg-[#00A896] hover:bg-[#008980] text-white shadow-md shadow-teal-700/10 cursor-pointer'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               } mt-2`}
@@ -656,7 +673,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
                 {activityKeys.map((key) => {
                   const act = practiceActivities[key];
                   const isCurrent = activeActivity === key;
-                  const isDone = practiceActivities[key].options.find(o => o.id === step4Selections[key])?.isCorrect;
+                  const isDone = Boolean(step4Completed[key]);
                   return (
                     <button
                       key={key}
@@ -690,15 +707,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
 
                 return (
                   <div className="flex flex-col animate-fadeIn">
-                    <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden bg-slate-100 mb-3 shadow-inner">
-                      <img 
-                        src={currentAct.image} 
-                        alt={currentAct.name} 
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-
-                    <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 mb-3">
+                    <div className="bg-[#EBF7F5] rounded-2xl p-4 border border-[#B2EBF2] mb-3">
                       <span className="text-[10px] font-black uppercase text-[#00A896] tracking-wider block mb-1">
                         Situación
                       </span>
@@ -720,18 +729,12 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
                             key={opt.id}
                             onClick={() => handleSelectStep4(activeActivity, opt.id)}
                             className={`w-full p-3 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
-                              isSelected 
-                                ? opt.isCorrect 
-                                  ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' 
-                                  : 'bg-rose-50 border-rose-300 shadow-xs'
+                              isSelected ? (feedbackVis ? (opt.isCorrect ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' : 'bg-rose-50 border-rose-300 shadow-xs') : 'bg-[#EBF7F5]/60 border-[#00A896] shadow-xs')
                                 : 'bg-white border-slate-200 hover:border-slate-300'
                             }`}
                           >
                             <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-black shrink-0 mt-0.5 ${
-                              isSelected 
-                                ? opt.isCorrect 
-                                  ? 'bg-[#00A896] text-white' 
-                                  : 'bg-rose-500 text-white' 
+                              isSelected ? (feedbackVis ? (opt.isCorrect ? 'bg-[#00A896] text-white' : 'bg-rose-500 text-white') : 'bg-[#00A896] text-white') 
                                 : 'bg-slate-100 text-slate-700'
                             }`}>
                               {opt.label}
@@ -743,6 +746,16 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
                         );
                       })}
                     </div>
+
+                    {!feedbackVis && (
+                      <button
+                        onClick={() => handleVerifyStep4(activeActivity)}
+                        disabled={!currentSel}
+                        className={`mt-3 w-full py-3.5 px-4 font-extrabold rounded-2xl transition-all flex items-center justify-center gap-2 ${currentSel ? 'bg-[#00A896] hover:bg-[#008980] text-white shadow-sm cursor-pointer' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}
+                      >
+                        <span>Ver mi respuesta</span>
+                      </button>
+                    )}
 
                     {/* Retroalimentación */}
                     {feedbackVis && selectedOpt && (
@@ -786,7 +799,7 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
             {/* Botón de avance según estado */}
             {(() => {
               const currentIdx = activityKeys.indexOf(activeActivity);
-              const isCurrentDone = practiceActivities[activeActivity].options.find(o => o.id === step4Selections[activeActivity])?.isCorrect;
+              const isCurrentDone = Boolean(step4Completed[activeActivity]);
               const isLastActivity = currentIdx === activityKeys.length - 1;
 
               if (!isLastActivity) {
@@ -843,31 +856,31 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
               <div className="grid grid-cols-2 gap-3 mb-4">
                 {[
                   {
+                    icon: '👀',
                     title: 'Muestra una acción',
-                    desc: '«Mira, pongo este carro aquí». Elige un paso que el niño pueda ver y comprender.',
-                    image: '/da_ejemplo/card_narra_calma.png'
+                    desc: '«Mira, pongo este carro aquí». Elige un paso que el niño pueda ver y comprender.'
                   },
                   {
+                    icon: '💬',
                     title: 'Usa pocas palabras',
-                    desc: '«Primero me mojo las manos». Nombra la acción mientras la realizas.',
-                    image: '/da_ejemplo/card_solucion_practica.png'
+                    desc: '«Primero me mojo las manos». Nombra la acción mientras la realizas.'
                   },
                   {
+                    icon: '🤝',
                     title: 'Dale una oportunidad',
-                    desc: '«Ahora puedes probar». Espera un momento y permite un intento, aunque sea parcial.',
-                    image: '/da_ejemplo/card_repara_error.png'
+                    desc: '«Ahora puedes probar». Espera un momento y permite un intento, aunque sea parcial.'
                   },
                   {
+                    icon: '⭐',
                     title: 'Reconoce lo que hizo',
-                    desc: '«Intentaste ponerlo en la caja». Describe la conducta que observaste.',
-                    image: '/da_ejemplo/card_coherencia.png'
+                    desc: '«Intentaste ponerlo en la caja». Describe la conducta que observaste.'
                   }
                 ].map((card, idx) => (
-                  <div key={idx} className="bg-slate-50 border border-slate-100 rounded-2xl p-3 flex flex-col">
-                    <div className="w-full aspect-square rounded-xl overflow-hidden bg-white mb-2 shadow-xs">
-                      <img src={card.image} alt={card.title} className="w-full h-full object-cover" />
+                  <div key={idx} className="bg-[#EBF7F5]/60 border border-teal-100 rounded-2xl p-3.5 flex flex-col gap-1.5">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-teal-100 flex items-center justify-center text-xl shadow-xs">
+                      {card.icon}
                     </div>
-                    <h3 className="text-xs font-extrabold text-[#0F2942] mb-1">
+                    <h3 className="text-xs font-extrabold text-[#0F2942]">
                       {card.title}
                     </h3>
                     <p className="text-[11px] text-slate-600 leading-snug font-medium">
@@ -885,10 +898,13 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
             </div>
 
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('da_ejemplo', 'puedes_decir_hacer', 'revisado');
+                handleNext();
+              }}
               className="w-full py-3.5 px-4 bg-[#00A896] hover:bg-[#008980] text-white font-extrabold rounded-2xl transition-all shadow-md shadow-teal-700/10 flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
-              <span>Continuar a Evita</span>
+              <span>Continuar</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -913,31 +929,31 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
               <div className="grid grid-cols-2 gap-3 mb-4">
                 {[
                   {
+                    icon: '🔁',
                     title: 'Solo repetir órdenes',
-                    desc: 'Evita decir muchas veces lo mismo sin mostrar qué hacer. Puedes modelar un primer paso.',
-                    image: '/da_ejemplo/card_exigir_sin_dar.png'
+                    desc: 'Evita decir muchas veces lo mismo sin mostrar qué hacer. Puedes modelar un primer paso.'
                   },
                   {
+                    icon: '✋',
                     title: 'Hacer todo por él',
-                    desc: 'Evita sustituir su participación cuando puede intentar una parte de forma segura.',
-                    image: '/da_ejemplo/card_hostilidad_pasiva.png'
+                    desc: 'Evita sustituir su participación cuando puede intentar una parte de forma segura.'
                   },
                   {
-                    title: 'Explicaciones muy largas',
-                    desc: 'Evita enseñar muchos pasos al mismo tiempo. Elige una acción concreta.',
-                    image: '/da_ejemplo/card_ocultar_errores.png'
+                    icon: '📜',
+                    title: 'Explicaciones demasiado largas',
+                    desc: 'Evita enseñar muchos pasos al mismo tiempo. Elige una acción concreta.'
                   },
                   {
+                    icon: '🎯',
                     title: 'Exigir imitación perfecta',
-                    desc: 'Evita corregir cada detalle o insistir si está sobrecargado. Reconoce el intento y ajusta.',
-                    image: '/da_ejemplo/card_culpar_al_nino.png'
+                    desc: 'Evita corregir cada detalle o insistir si está sobrecargado. Reconoce el intento y ajusta la oportunidad.'
                   }
                 ].map((card, idx) => (
-                  <div key={idx} className="bg-rose-50/40 border border-rose-100 rounded-2xl p-3 flex flex-col">
-                    <div className="w-full aspect-square rounded-xl overflow-hidden bg-white mb-2 shadow-xs">
-                      <img src={card.image} alt={card.title} className="w-full h-full object-cover" />
+                  <div key={idx} className="bg-rose-50/40 border border-rose-100 rounded-2xl p-3.5 flex flex-col gap-1.5">
+                    <div className="w-10 h-10 rounded-xl bg-white border border-rose-100 flex items-center justify-center text-xl shadow-xs">
+                      {card.icon}
                     </div>
-                    <h3 className="text-xs font-extrabold text-rose-800 mb-1">
+                    <h3 className="text-xs font-extrabold text-rose-800">
                       {card.title}
                     </h3>
                     <p className="text-[11px] text-slate-600 leading-snug font-medium">
@@ -955,10 +971,13 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
             </div>
 
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('da_ejemplo', 'evita_conductas', 'revisado');
+                handleNext();
+              }}
               className="w-full py-3.5 px-4 bg-[#00A896] hover:bg-[#008980] text-white font-extrabold rounded-2xl transition-all shadow-md shadow-teal-700/10 flex items-center justify-center gap-2 cursor-pointer mt-2"
             >
-              <span>Ver mi misión</span>
+              <span>Continuar</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
@@ -1055,7 +1074,12 @@ export default function DaEjemploSkillScreen({ onBack, onComplete, onGoToPlan })
 
             <button
               onClick={handleSaveMission}
-              className="w-full py-3.5 px-4 bg-[#00A896] hover:bg-[#008980] text-white font-extrabold rounded-2xl transition-all shadow-md shadow-teal-700/10 flex items-center justify-center gap-2 cursor-pointer mt-2"
+              disabled={!selectedDuration || !selectedMoment}
+              className={`w-full py-3.5 px-4 font-extrabold rounded-2xl transition-all flex items-center justify-center gap-2 mt-2 ${
+                selectedDuration && selectedMoment
+                  ? 'bg-[#00A896] hover:bg-[#008980] text-white shadow-md shadow-teal-700/10 cursor-pointer'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
             >
               <span>Añadir a mi plan</span>
               <ArrowRight className="w-4 h-4" />

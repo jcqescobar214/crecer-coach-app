@@ -3,6 +3,21 @@
 const STORAGE_KEY = 'crecer_plan_habits';
 const LOGS_STORAGE_KEY = 'crecer_practice_logs';
 const LEARN_PROGRESS_KEY = 'crecer_learn_progress';
+const COMPLETED_SKILLS_KEY = 'crecer_completed_skills';
+const GRADUATION_STATE_KEY = 'crecer_graduation_state';
+
+export const CANONICAL_SKILL_IDS = [
+  'conecta',
+  'elogia',
+  'habla_claro',
+  'anticipate',
+  'da_ejemplo',
+  'motiva',
+  'practiquen_juntos',
+  'ensena_que_hacer',
+  'pon_limites',
+  'se_constante'
+];
 
 // Almacén en memoria RAM para resiliencia en caso de que localStorage esté bloqueado o sin cuota
 const memoryStore = new Map();
@@ -65,25 +80,47 @@ export const getSavedPlanHabits = () => {
   return safeGetItem(STORAGE_KEY, []);
 };
 
+const normalizeHabitStatus = (status) => {
+  if (!status || status === 'pending' || status === 'Pendiente') return 'Pendiente';
+  if (status === 'completed' || status === 'Realizada') return 'Realizada';
+  return status;
+};
+
 export const savePlanHabit = (habit) => {
   if (typeof window === 'undefined') return [];
   try {
     const existing = getSavedPlanHabits();
-    const alreadyExists = existing.some(h => h.id === habit.id || h.habitKey === habit.habitKey);
+    const safeHabitKey = habit.habitKey || habit.id || (habit.skillId ? `mision_${habit.skillId}` : null);
+    const safeId = habit.id || safeHabitKey || ('habit_' + Date.now());
+    const normalizedHabit = {
+      ...habit,
+      id: safeId,
+      habitKey: safeHabitKey || safeId,
+      status: normalizeHabitStatus(habit.status)
+    };
+
+    const matchesExisting = (h) => {
+      if (normalizedHabit.habitKey && h.habitKey && h.habitKey === normalizedHabit.habitKey) return true;
+      if (normalizedHabit.id && h.id && h.id === normalizedHabit.id) return true;
+      if (normalizedHabit.skillId && h.skillId && h.skillId === normalizedHabit.skillId && h.status !== 'Realizada') return true;
+      return false;
+    };
+
+    const alreadyExists = existing.some(matchesExisting);
     
     let updated;
     if (alreadyExists) {
-      updated = existing.map(h => (h.id === habit.id || h.habitKey === habit.habitKey) 
-        ? { ...h, ...habit, updatedAt: new Date().toISOString() } 
+      updated = existing.map(h => matchesExisting(h)
+        ? { ...h, ...normalizedHabit, updatedAt: new Date().toISOString() }
         : h
       );
     } else {
       updated = [
         ...existing,
         {
-          ...habit,
+          ...normalizedHabit,
           addedAt: new Date().toISOString(),
-          status: habit.status || 'Pendiente',
+          status: normalizedHabit.status || 'Pendiente',
           completedCount: 0,
           isActive: true
         }
@@ -98,9 +135,82 @@ export const savePlanHabit = (habit) => {
   }
 };
 
+export const cancelPlanHabit = (habitIdOrKey) => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const existing = getSavedPlanHabits();
+    const updated = existing.filter(
+      h => h.id !== habitIdOrKey && h.habitKey !== habitIdOrKey && h.skillId !== habitIdOrKey
+    );
+    safeSetItem(STORAGE_KEY, updated);
+    return updated;
+  } catch (error) {
+    console.error('Error al cancelar hábito en Mi Plan:', error);
+    return getSavedPlanHabits();
+  }
+};
+
 export const isHabitInPlan = (habitKey) => {
+  if (!habitKey) return false;
   const habits = getSavedPlanHabits();
   return habits.some(h => h.habitKey === habitKey || h.id === habitKey);
+};
+
+// --- Completitud persistente H1–H10 y Graduación ---
+
+export const getCompletedSkills = () => {
+  const stored = safeGetItem(COMPLETED_SKILLS_KEY, {});
+  // Reconciliar también desde logs reales ya persistidos (P1 = Sí / Realizada)
+  const logs = getPracticeLogs();
+  const merged = { ...stored };
+  for (const log of logs) {
+    if (log.skillId && CANONICAL_SKILL_IDS.includes(log.skillId)) {
+      const p1 = log.pudoJugar ?? log.answers?.pudoJugar ?? log.answers?.p1_pudo ?? log.answers?.pudoPracticar ?? log.answers?.p1;
+      if (log.status === 'Realizada' || p1 === 'si') {
+        if (!merged[log.skillId]) {
+          merged[log.skillId] = {
+            completed: true,
+            firstCompletedAt: log.createdAt || new Date().toISOString(),
+            lastCompletedAt: log.createdAt || new Date().toISOString(),
+            count: 1
+          };
+        }
+      }
+    }
+  }
+  return merged;
+};
+
+export const isSkillCompleted = (skillId) => {
+  const map = getCompletedSkills();
+  return Boolean(map[skillId]?.completed);
+};
+
+export const getGraduationStatus = () => {
+  const completedMap = getCompletedSkills();
+  const completedIds = CANONICAL_SKILL_IDS.filter(id => Boolean(completedMap[id]?.completed));
+  const missingIds = CANONICAL_SKILL_IDS.filter(id => !completedMap[id]?.completed);
+  const eligible = missingIds.length === 0;
+  const gradState = safeGetItem(GRADUATION_STATE_KEY, { shown: false, graduatedAt: null });
+  return {
+    eligible,
+    completedCount: completedIds.length,
+    totalCount: CANONICAL_SKILL_IDS.length,
+    completedIds,
+    missingIds,
+    shown: Boolean(gradState.shown),
+    graduatedAt: gradState.graduatedAt || null
+  };
+};
+
+export const markGraduationShown = () => {
+  if (typeof window === 'undefined') return;
+  const prev = safeGetItem(GRADUATION_STATE_KEY, {});
+  safeSetItem(GRADUATION_STATE_KEY, {
+    ...prev,
+    shown: true,
+    graduatedAt: prev.graduatedAt || new Date().toISOString()
+  });
 };
 
 // --- Registro de Prácticas Realizadas (Logs) ---
@@ -113,16 +223,31 @@ export const savePracticeLog = (logEntry) => {
   if (typeof window === 'undefined') return [];
   try {
     const existing = getPracticeLogs();
+    const p1Value =
+      logEntry.pudoJugar ??
+      logEntry.answers?.pudoJugar ??
+      logEntry.answers?.p1_pudo ??
+      logEntry.answers?.pudoPracticar ??
+      logEntry.answers?.p1;
+
+    const isRealized =
+      (logEntry.status === 'Realizada' || p1Value === 'si') &&
+      p1Value !== 'hoy_no' &&
+      p1Value !== 'no' &&
+      logEntry.status !== 'Reprogramada' &&
+      logEntry.status !== 'No realizada';
+
     const newEntry = {
       id: 'log_' + Date.now(),
       createdAt: new Date().toISOString(),
-      ...logEntry
+      ...logEntry,
+      status: isRealized ? 'Realizada' : (logEntry.status || 'Reprogramada')
     };
     const updated = [newEntry, ...existing];
     safeSetItem(LOGS_STORAGE_KEY, updated);
 
-    // Si la práctica fue realizada, actualizar el estado en Mi Plan
-    if (logEntry.pudoJugar === 'si') {
+    // Si la práctica fue realizada (P1 = Sí), actualizar el estado en Mi Plan y completitud H1–H10
+    if (isRealized) {
       const habits = getSavedPlanHabits();
       const updatedHabits = habits.map(h => {
         if (h.skillId === logEntry.skillId || h.id === logEntry.skillId) {
@@ -136,6 +261,18 @@ export const savePracticeLog = (logEntry) => {
         return h;
       });
       safeSetItem(STORAGE_KEY, updatedHabits);
+
+      if (logEntry.skillId && CANONICAL_SKILL_IDS.includes(logEntry.skillId)) {
+        const completedMap = getCompletedSkills();
+        const prev = completedMap[logEntry.skillId];
+        completedMap[logEntry.skillId] = {
+          completed: true,
+          firstCompletedAt: prev?.firstCompletedAt || newEntry.createdAt,
+          lastCompletedAt: newEntry.createdAt,
+          count: (prev?.count || 0) + 1
+        };
+        safeSetItem(COMPLETED_SKILLS_KEY, completedMap);
+      }
     }
 
     return updated;
@@ -145,80 +282,28 @@ export const savePracticeLog = (logEntry) => {
   }
 };
 
-// Matriz clínica de evaluación para Conecta y juega
+// Matriz clínica definitiva de evaluación para Habilidad 1 · Conecta y juega (Prioridades 1–8, Escenarios E1–E7)
 export const evaluateConectaPractice = (answers) => {
-  const { pudoJugar, dejoElegir, acompanoSinDirigir, participacion, dificultad } = answers;
+  const { pudoJugar, dejoElegir, acompanoSinDirigir, dificultad } = answers || {};
 
+  // Orden 1: P1 = Hoy no → E7
   if (pudoJugar === 'hoy_no' || pudoJugar === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
-      title: 'Hoy no pudiste realizar la actividad',
+      headerTitle: 'Hoy no pudiste realizar la actividad',
       message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
-      bien: 'Reconociste que hoy no fue el momento oportuno.',
-      recomendacion: 'Busca un espacio de 2 minutos donde puedas estar sin prisa.',
-      reto: 'Reprogramar la práctica para cuando te sea más cómodo.',
       status: 'Reprogramada'
     };
   }
 
-  // 1. Dejó elegir al niño y pudo acompañarlo sin dirigirlo. No reporta dificultades.
-  if ((dejoElegir === 'si') && (acompanoSinDirigir === 'si') && (dificultad === 'nada' || dificultad === 'ninguna')) {
-    return {
-      type: 'perfect',
-      bien: 'Dejaste que tu hijo eligiera cómo jugar y acompañaste su iniciativa.',
-      recomendacion: 'Continúa observando, comentando, imitando y respondiendo a sus iniciativas cuando surjan oportunidades.',
-      reto: 'Comparte otro momento de juego y practica estas formas de acompañarlo.',
-      status: 'Realizada'
-    };
-  }
+  const p2HasDiff = dejoElegir === 'a_veces' || dejoElegir === 'costo';
+  const p3HasDiff = acompanoSinDirigir === 'a_veces' || acompanoSinDirigir === 'costo';
 
-  // 2. Dejó elegir al niño, pero le costó no darle instrucciones.
-  if (dejoElegir === 'si' && (acompanoSinDirigir === 'costo' || dificultad === 'no_instrucciones')) {
+  // Orden 2: P1=Sí; P2 ∈ {A veces, Me costó} y P3 ∈ {A veces, Me costó} → E6
+  if (p2HasDiff && p3HasDiff) {
     return {
-      type: 'costo_no_dirigir',
-      bien: 'Permitiste que tu hijo eligiera cómo jugar.',
-      recomendacion: 'Cuando quieras decirle qué hacer, observa unos segundos y comenta lo que está haciendo.',
-      reto: 'Practica acompañarlo sin darle instrucciones durante dos minutos.',
-      status: 'Realizada'
-    };
-  }
-
-  // 3. Le costó dejar que el niño eligiera cómo jugar.
-  if (dejoElegir === 'costo') {
-    return {
-      type: 'costo_dejar_elegir',
-      bien: 'Encontraste un momento para compartir con tu hijo.',
-      recomendacion: 'La próxima vez, deja que él escoja un juego seguro y espera a ver cómo decide empezar.',
-      reto: 'Practica seguir su iniciativa sin proponerle qué hacer.',
-      status: 'Realizada'
-    };
-  }
-
-  // 4. Pudo acompañar el juego, pero le costó mantener la atención.
-  if (dificultad === 'mantener_atencion') {
-    return {
-      type: 'costo_atencion',
-      bien: 'Compartiste un momento de juego con tu hijo.',
-      recomendacion: 'Busca un momento con pocas interrupciones y deja el celular a un lado.',
-      reto: 'Intenta dedicar dos minutos de atención al juego.',
-      status: 'Realizada'
-    };
-  }
-
-  // 5. Le costó seguir la iniciativa del niño.
-  if (dificultad === 'seguir_iniciativa') {
-    return {
-      type: 'costo_iniciativa',
-      bien: 'Dedicaste un momento a jugar con tu hijo.',
-      recomendacion: 'Antes de proponer una nueva actividad, observa qué quiere hacer y acompaña su idea.',
-      reto: 'Deja que tu hijo decida cómo continúa el juego.',
-      status: 'Realizada'
-    };
-  }
-
-  // 6. Reportó dificultades tanto para dejar elegir como para no dirigir.
-  if (dejoElegir !== 'si' && acompanoSinDirigir !== 'si') {
-    return {
+      scenario: 'E6',
       type: 'dificultad_ambas',
       bien: 'Encontraste un momento para jugar con tu hijo.',
       recomendacion: 'Empieza por dejar que él elija el juego. Observa lo que hace antes de participar.',
@@ -227,36 +312,188 @@ export const evaluateConectaPractice = (answers) => {
     };
   }
 
-  // Por defecto (completó con éxito con ligeros matices)
+  // Orden 3: P1=Sí; P2 ∈ {A veces, Me costó} y P3=Sí → E3
+  if (p2HasDiff && acompanoSinDirigir === 'si') {
+    return {
+      scenario: 'E3',
+      type: 'costo_dejar_elegir',
+      bien: 'Encontraste un momento para compartir con tu hijo.',
+      recomendacion: 'La próxima vez, deja que él escoja un juego seguro y espera a ver cómo decide empezar.',
+      reto: 'Practica seguir su iniciativa sin proponerle qué hacer.',
+      status: 'Realizada'
+    };
+  }
+
+  // Orden 4: P1=Sí; P2=Sí y P3 ∈ {A veces, Me costó} → E2
+  if (dejoElegir === 'si' && p3HasDiff) {
+    return {
+      scenario: 'E2',
+      type: 'costo_no_dirigir',
+      bien: 'Permitiste que tu hijo eligiera cómo jugar.',
+      recomendacion: 'Cuando quieras decirle qué hacer, observa unos segundos y comenta lo que está haciendo.',
+      reto: 'Practica acompañarlo sin darle instrucciones durante dos minutos.',
+      status: 'Realizada'
+    };
+  }
+
+  // Orden 5: P1=Sí; P2=Sí; P3=Sí; P5=No darle instrucciones → E2
+  if (dejoElegir === 'si' && acompanoSinDirigir === 'si' && dificultad === 'no_instrucciones') {
+    return {
+      scenario: 'E2',
+      type: 'costo_no_dirigir',
+      bien: 'Permitiste que tu hijo eligiera cómo jugar.',
+      recomendacion: 'Cuando quieras decirle qué hacer, observa unos segundos y comenta lo que está haciendo.',
+      reto: 'Practica acompañarlo sin darle instrucciones durante dos minutos.',
+      status: 'Realizada'
+    };
+  }
+
+  // Orden 6: P1=Sí; P2=Sí; P3=Sí; P5=Mantener mi atención → E4
+  if (dejoElegir === 'si' && acompanoSinDirigir === 'si' && dificultad === 'mantener_atencion') {
+    return {
+      scenario: 'E4',
+      type: 'costo_atencion',
+      bien: 'Compartiste un momento de juego con tu hijo.',
+      recomendacion: 'Busca un momento con pocas interrupciones y deja el celular a un lado.',
+      reto: 'Intenta dedicar dos minutos de atención al juego.',
+      status: 'Realizada'
+    };
+  }
+
+  // Orden 7: P1=Sí; P2=Sí; P3=Sí; P5=Seguir su iniciativa → E5
+  if (dejoElegir === 'si' && acompanoSinDirigir === 'si' && dificultad === 'seguir_iniciativa') {
+    return {
+      scenario: 'E5',
+      type: 'costo_iniciativa',
+      bien: 'Dedicaste un momento a jugar con tu hijo.',
+      recomendacion: 'Antes de proponer una nueva actividad, observa qué quiere hacer y acompaña su idea.',
+      reto: 'Deja que tu hijo decida cómo continúa el juego.',
+      status: 'Realizada'
+    };
+  }
+
+  // Orden 8: P1=Sí; P2=Sí; P3=Sí; P5=Nada en particular → E1
   return {
-    type: 'general_positivo',
-    bien: 'Dejaste que tu hijo llevara la iniciativa y dedicaste tiempo exclusivo a jugar.',
-    recomendacion: 'Comenta lo que hace en lugar de hacer preguntas o darle órdenes.',
-    reto: 'Practica dos minutos comentando lo que ves mientras él juega.',
+    scenario: 'E1',
+    type: 'perfect',
+    bien: 'Dejaste que tu hijo eligiera cómo jugar y acompañaste su iniciativa.',
+    recomendacion: 'Continúa observando, comentando, imitando y respondiendo a sus iniciativas cuando surjan oportunidades.',
+    reto: 'Comparte otro momento de juego y practica estas formas de acompañarlo.',
     status: 'Realizada'
   };
 };
 
-// Matriz operativa de evaluación para Habilidad 2 · Elogia (7 escenarios según documento maestro)
-export const evaluateElogiaPractice = (answers) => {
-  const { pudoPracticar, actividad = 'jugar', p2a = 'si', p2b = 'si', oportunidadElogio = 'elogio', comoElogio = [], dificultad = 'nada' } = answers;
+// Ayuda correctiva por dificultad reiterada en Habilidad 2 · Elogia (2 prácticas comparables consecutivas)
+const extractElogiaComparableDifficulty = (answers) => {
+  if (!answers) return null;
+  const p1 = answers.pudoPracticar ?? answers.pudoJugar ?? answers.p1_pudo;
+  if (p1 === 'hoy_no' || p1 === 'no') return { comparable: false, key: null };
+  const p3 = answers.oportunidadElogio;
+  if (p3 === 'no_oportunidad') return { comparable: false, key: null };
 
-  // 1. Escenario 7: Respondió «Hoy no» a la primera pregunta
+  const dif = answers.dificultad === 'inmediato' ? 'inmediatez' : answers.dificultad;
+  if (p3 === 'elogio') {
+    if (dif === 'especificidad') return { comparable: true, key: 'especificidad' };
+    if (dif === 'inmediatez') return { comparable: true, key: 'inmediatez' };
+    if (dif === 'entusiasmo') return { comparable: true, key: 'entusiasmo' };
+    if (dif === 'oportunidades') return { comparable: true, key: 'oportunidad_desaprovechada' };
+    if (answers.actividad === 'jugar' && (answers.p2a === 'costo' || answers.p2b === 'costo' || dif === 'habilidad_anterior')) {
+      return { comparable: true, key: 'juego_iniciativa' };
+    }
+    return { comparable: true, key: null };
+  }
+  if (p3 === 'no_elogio') {
+    return { comparable: true, key: 'oportunidad_desaprovechada' };
+  }
+  return { comparable: false, key: null };
+};
+
+const ELOGIA_CORRECTIVE_HELP_MAP = {
+  especificidad: {
+    title: 'Un consejo para tu próxima práctica',
+    text: 'Nombra una conducta pequeña cuando ocurra.',
+    ctaLabel: 'Repasa cómo hacerlo',
+    reviewSkillId: 'elogia',
+    reviewStep: 3
+  },
+  inmediatez: {
+    title: 'Un consejo para tu próxima práctica',
+    text: 'Observa una acción breve y elógiala enseguida.',
+    ctaLabel: 'Repasa cómo hacerlo',
+    reviewSkillId: 'elogia',
+    reviewStep: 3
+  },
+  entusiasmo: {
+    title: 'Un consejo para tu próxima práctica',
+    text: 'Usa voz cálida y un gesto agradable.',
+    ctaLabel: 'Repasa cómo hacerlo',
+    reviewSkillId: 'elogia',
+    reviewStep: 5
+  },
+  oportunidad_desaprovechada: {
+    title: 'Un consejo para tu próxima práctica',
+    text: 'Observa una conducta positiva y acércate para reconocerla en ese momento.',
+    ctaLabel: 'Repasa cómo hacerlo',
+    reviewSkillId: 'elogia',
+    reviewStep: 5
+  },
+  juego_iniciativa: {
+    title: 'Un consejo para tu próxima práctica',
+    text: 'Deja que tu hijo elija cómo jugar y acompáñalo siguiendo sus ideas antes de elogiar.',
+    ctaLabel: 'Repasa cómo hacerlo',
+    reviewSkillId: 'conecta',
+    reviewStep: 3
+  }
+};
+
+export const computeElogiaCorrectiveHelp = (currentAnswers, previousLogs = null) => {
+  const current = extractElogiaComparableDifficulty(currentAnswers);
+  if (!current || !current.comparable || !current.key) return null;
+
+  const logs = Array.isArray(previousLogs) ? previousLogs : getPracticeLogs();
+  const prevElogiaLogs = logs.filter(l => l.skillId === 'elogia');
+  for (const log of prevElogiaLogs) {
+    const prev = extractElogiaComparableDifficulty(log.answers);
+    if (prev && prev.comparable) {
+      if (prev.key && prev.key === current.key) {
+        return ELOGIA_CORRECTIVE_HELP_MAP[current.key] || null;
+      }
+      // Solo comparar con la oportunidad comparable inmediatamente anterior
+      return null;
+    }
+  }
+  return null;
+};
+
+// Matriz operativa definitiva de evaluación para Habilidad 2 · Elogia (Prioridades 1–9, E5 INACTIVO)
+export const evaluateElogiaPractice = (answers, previousLogs = null) => {
+  const {
+    pudoPracticar,
+    actividad = 'jugar',
+    p2a,
+    p2b,
+    oportunidadElogio,
+    comoElogio = [],
+    dificultad: rawDificultad
+  } = answers || {};
+
+  const dificultad = rawDificultad === 'inmediato' ? 'inmediatez' : rawDificultad;
+
+  // Prioridad 1 · E7: Respondió «Hoy no»
   if (pudoPracticar === 'hoy_no' || pudoPracticar === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
-      title: 'Hoy no pudiste realizar tu práctica',
+      headerTitle: 'Hoy no pudiste realizar tu práctica',
       message: 'Hoy no pudiste realizar tu práctica. Puedes elegir otro momento para intentarlo.',
-      bien: 'Reconociste con honestidad que hoy no fue el momento oportuno.',
-      recomendacion: 'Reprogramar práctica.',
-      reto: 'Elige un momento oportuno para realizar tu práctica.',
       status: 'Reprogramada'
     };
   }
 
-  // 2. Escenario 6C: No se presentó la oportunidad
+  // Prioridad 2 · E6C: No se presentó la oportunidad (NO acreditar elogio, NO adaptar reto H1)
   if (oportunidadElogio === 'no_oportunidad') {
     return {
+      scenario: 'E6C',
       type: '6c_sin_oportunidad',
       bien: 'Realizaste la actividad.',
       recomendacion: 'En otra ocasión, observa si aparece una conducta positiva o un pequeño avance que puedas reconocer.',
@@ -265,62 +502,23 @@ export const evaluateElogiaPractice = (answers) => {
     };
   }
 
-  // 3. Escenario 6B: Oportunidad no aprovechada
+  const correctiveHelp = computeElogiaCorrectiveHelp(answers, previousLogs);
+
+  // Prioridad 3 · E6B: Sí, pero no lo elogié (NO acreditar elogio, NO adaptar reto H1)
   if (oportunidadElogio === 'no_elogio') {
     return {
+      scenario: 'E6B',
       type: '6b_no_elogio',
       bien: 'Identificaste una oportunidad.',
       recomendacion: 'La próxima vez, intenta aprovechar ese momento para decirle claramente qué hizo bien.',
       reto: 'Observa una conducta pequeña y elógiala cuando ocurra.',
+      ...(correctiveHelp ? { correctiveHelp } : {}),
       status: 'Realizada'
     };
   }
 
-  // 4. Escenario 2: Falta especificidad
-  if (dificultad === 'especificidad') {
-    return {
-      type: '2_falta_especificidad',
-      bien: 'Encontraste una oportunidad para reconocer algo positivo de tu hijo.',
-      recomendacion: 'En lugar de decir solamente «¡Muy bien!», nombra lo que hizo: «Guardaste el carro en la caja».',
-      reto: 'Cuando vuelva a hacerlo, dile exactamente qué conducta quieres reconocer.',
-      status: 'Realizada'
-    };
-  }
-
-  // 5. Escenario 3: Elogio tardío
-  if (dificultad === 'inmediatez') {
-    return {
-      type: '3_elogio_tardio',
-      bien: 'Identificaste una conducta positiva que querías reconocer.',
-      recomendacion: 'Procura elogiar justo después de que ocurra, mientras la conducta todavía está clara.',
-      reto: 'Observa una acción sencilla y elógiala en el momento.',
-      status: 'Realizada'
-    };
-  }
-
-  // 6. Escenario 4: Expresión positiva
-  if (dificultad === 'entusiasmo') {
-    return {
-      type: '4_expresion_positiva',
-      bien: 'Utilizaste palabras para reconocer una conducta de tu hijo.',
-      recomendacion: 'Acompaña el elogio con voz cálida y una sonrisa o un gesto que le agrade.',
-      reto: 'Practica reconocer una conducta con palabras claras y una expresión positiva natural.',
-      status: 'Realizada'
-    };
-  }
-
-  // 7. Escenario 6A: Reforzar procedimiento / repetición
-  if (dificultad === 'oportunidades') {
-    return {
-      type: '6a_reforzar_procedimiento',
-      bien: 'Estás aprendiendo a reconocer conductas positivas.',
-      recomendacion: 'En tu próxima práctica, concéntrate primero en nombrar una conducta concreta y elogiarla enseguida.',
-      reto: 'Busca una oportunidad sencilla para repetir el procedimiento.',
-      status: 'Realizada'
-    };
-  }
-
-  // Reto acumulativo según actividad si costó habilidad anterior
+  // A partir de aquí: P1 = Sí y P3 = «Sí, lo elogié»
+  // Reto integrado de H1 (solo sustituye "Tu próximo reto" cuando P2A/P2B = Me costó o P5 = Aplicar lo aprendido anteriormente)
   const previousRetoByActivity = {
     jugar: 'Deja que tu hijo elija cómo jugar y acompáñalo sin dirigir. Cuando aparezca una conducta positiva, elógiala.',
     recoger: 'Dale oportunidad de guardar un juguete por sí mismo y reconoce inmediatamente su esfuerzo.',
@@ -328,30 +526,90 @@ export const evaluateElogiaPractice = (answers) => {
     dibujar: 'Deja que dibuje a su manera. Si aparece una conducta que quieras fortalecer, reconócela sin interrumpir su actividad.'
   };
 
-  const hasPreviousDifficulty = (p2a === 'costo' || p2b === 'costo' || dificultad === 'habilidad_anterior');
+  const hasPreviousDifficulty =
+    p2a === 'costo' || p2b === 'costo' || dificultad === 'habilidad_anterior';
 
-  // 8 y 9. Escenario 1: Aplicación adecuada reportada
-  const comoArr = Array.isArray(comoElogio) ? comoElogio : [comoElogio];
+  const resolveReto = (baseReto) =>
+    hasPreviousDifficulty ? (previousRetoByActivity[actividad] || baseReto) : baseReto;
+
+  // Prioridad 4 · E2: Falta especificidad (dificultad explícita prevalece sobre P4)
+  if (dificultad === 'especificidad') {
+    return {
+      scenario: 'E2',
+      type: '2_falta_especificidad',
+      bien: 'Encontraste una oportunidad para reconocer algo positivo de tu hijo.',
+      recomendacion: 'En lugar de decir solamente «¡Muy bien!», nombra lo que hizo: «Guardaste el carro en la caja».',
+      reto: resolveReto('Cuando vuelva a hacerlo, dile exactamente qué conducta quieres reconocer.'),
+      ...(correctiveHelp ? { correctiveHelp } : {}),
+      status: 'Realizada'
+    };
+  }
+
+  // Prioridad 5 · E3: Elogio tardío
+  if (dificultad === 'inmediatez') {
+    return {
+      scenario: 'E3',
+      type: '3_elogio_tardio',
+      bien: 'Identificaste una conducta positiva que querías reconocer.',
+      recomendacion: 'Procura elogiar justo después de que ocurra, mientras la conducta todavía está clara.',
+      reto: resolveReto('Observa una acción sencilla y elógiala en el momento.'),
+      ...(correctiveHelp ? { correctiveHelp } : {}),
+      status: 'Realizada'
+    };
+  }
+
+  // Prioridad 6 · E4: Expresión positiva
+  if (dificultad === 'entusiasmo') {
+    return {
+      scenario: 'E4',
+      type: '4_expresion_positiva',
+      bien: 'Utilizaste palabras para reconocer una conducta de tu hijo.',
+      recomendacion: 'Acompaña el elogio con voz cálida y una sonrisa o un gesto que le agrade.',
+      reto: resolveReto('Practica reconocer una conducta con palabras claras y una expresión positiva natural.'),
+      ...(correctiveHelp ? { correctiveHelp } : {}),
+      status: 'Realizada'
+    };
+  }
+
+  // Prioridad 7 · E6A: Encontrar oportunidades para elogiar
+  if (dificultad === 'oportunidades') {
+    return {
+      scenario: 'E6A',
+      type: '6a_reforzar_procedimiento',
+      bien: 'Estás aprendiendo a reconocer conductas positivas.',
+      recomendacion: 'En tu próxima práctica, concéntrate primero en nombrar una conducta concreta y elogiarla enseguida.',
+      reto: resolveReto('Busca una oportunidad sencilla para repetir el procedimiento.'),
+      ...(correctiveHelp ? { correctiveHelp } : {}),
+      status: 'Realizada'
+    };
+  }
+
+  // Prioridad 8 · E1: Aplicación adecuada reportada (requiere a + b + (c o d); e es opcional y nunca activa E5)
+  const comoArr = Array.isArray(comoElogio) ? comoElogio : [];
   const tieneEspecifico = comoArr.includes('especifico');
   const tieneInmediato = comoArr.includes('inmediato');
   const tieneAfecto = comoArr.includes('tono_calido') || comoArr.includes('sonrisa_gesto');
 
   if ((dificultad === 'nada' || dificultad === 'habilidad_anterior') && tieneEspecifico && tieneInmediato && tieneAfecto) {
     return {
+      scenario: 'E1',
       type: '1_aplicacion_adecuada',
       bien: 'Reconociste una conducta concreta de tu hijo y la elogiaste en el momento.',
       recomendacion: 'Continúa utilizando palabras claras y una expresión positiva para reconocer sus avances.',
-      reto: hasPreviousDifficulty ? (previousRetoByActivity[actividad] || 'Vuelve a elogiar esa conducta cuando aparezca otra oportunidad.') : 'Vuelve a elogiar esa conducta cuando aparezca otra oportunidad.',
+      reto: resolveReto('Vuelve a elogiar esa conducta cuando aparezca otra oportunidad.'),
+      ...(correctiveHelp ? { correctiveHelp } : {}),
       status: 'Realizada'
     };
   }
 
-  // 10. Consejo básico (Escenario 6A)
+  // Prioridad 9 · E6A: Orientación general por información insuficiente (sin inferir errores; E5 permanece INACTIVO)
   return {
+    scenario: 'E6A',
     type: '6a_consejo_basico',
     bien: 'Estás aprendiendo a reconocer conductas positivas.',
     recomendacion: 'En tu próxima práctica, concéntrate primero en nombrar una conducta concreta y elogiarla enseguida.',
-    reto: hasPreviousDifficulty ? (previousRetoByActivity[actividad] || 'Busca una oportunidad sencilla para repetir el procedimiento.') : 'Busca una oportunidad sencilla para repetir el procedimiento.',
+    reto: resolveReto('Busca una oportunidad sencilla para repetir el procedimiento.'),
+    ...(correctiveHelp ? { correctiveHelp } : {}),
     status: 'Realizada'
   };
 };
@@ -369,8 +627,11 @@ export const evaluateHablaClaroPractice = (answers) => {
   // 1. Escenario 7: P1 = Hoy no
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
-      type: '7_hoy_no',
+      scenario: 'E7',
+      type: 'hoy_no',
       scenarioId: 7,
+      useThreeCardsOnE7: true,
+      headerTitle: 'Hoy no realizaste la práctica',
       title: 'Hoy no',
       bien: 'Hoy no realizaste la práctica.',
       recomendacion: 'No se puede valorar la aplicación sin una oportunidad realizada.',
@@ -392,6 +653,7 @@ export const evaluateHablaClaroPractice = (answers) => {
   // 2. Escenario 6: Dos o más dificultades diferentes
   if (diffCount >= 2) {
     return {
+      scenario: 'E6',
       type: '6_varias_dificultades',
       scenarioId: 6,
       title: 'Varias dificultades',
@@ -405,6 +667,7 @@ export const evaluateHablaClaroPractice = (answers) => {
   // 3. Escenario 3: Dificultad en dar una instrucción concreta
   if (d2) {
     return {
+      scenario: 'E3',
       type: '3_instruccion_poco_especifica',
       scenarioId: 3,
       title: 'Instrucción poco específica',
@@ -418,6 +681,7 @@ export const evaluateHablaClaroPractice = (answers) => {
   // 4. Escenario 2: Dificultad en acercarse o hablar con calma
   if (d1) {
     return {
+      scenario: 'E2',
       type: '2_acercarse_hablar_calma',
       scenarioId: 2,
       title: 'Acercarse o hablar con calma',
@@ -431,6 +695,7 @@ export const evaluateHablaClaroPractice = (answers) => {
   // 5. Escenario 4: Dificultad en esperar
   if (d3) {
     return {
+      scenario: 'E4',
       type: '4_no_espero_suficiente',
       scenarioId: 4,
       title: 'Esperar antes de repetir',
@@ -450,6 +715,7 @@ export const evaluateHablaClaroPractice = (answers) => {
       : 'Aunque la instrucción haya sido clara, tu hijo puede necesitar más tiempo o ayuda. Comprueba si comprendió y si la acción está a su alcance antes de repetirla.';
 
     return {
+      scenario: 'E5',
       type: '5_ayuda_o_no_completo',
       scenarioId: 5,
       variante: mostroComo ? '5A' : '5B',
@@ -463,6 +729,7 @@ export const evaluateHablaClaroPractice = (answers) => {
 
   // 7. Escenario 1: Si nada anterior aplica (Aplicación adecuada)
   return {
+    scenario: 'E1',
     type: '1_aplicacion_adecuada',
     scenarioId: 1,
     title: 'Aplicación adecuada',
@@ -601,21 +868,20 @@ export const evaluateGenericPremierPractice = (skillId, answers) => {
   };
 };
 
-// Matriz clínica de evaluación para Habilidad Motiva (7 escenarios clínicos según documento maestro)
+// Matriz clínica de evaluación para Habilidad 6: Motiva (especificación definitiva · 7 escenarios + submatriz E6 de 7 filas)
 export const evaluateMotivaPractice = (answers) => {
   const pudo = answers.pudoPracticar || answers.pudoProponerPaso || answers.pudoJugar || answers.p1_pudo;
 
   // Prioridad 1: P1 = Hoy no -> Escenario 7
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
       scenarioId: 7,
       scenario_id: 7,
+      headerTitle: 'Hoy no pudiste realizar la actividad',
       title: 'Hoy no',
       message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
-      bien: '',
-      recomendacion: '',
-      reto: '',
       action: 'reprogramar',
       status: 'Reprogramada'
     };
@@ -624,103 +890,155 @@ export const evaluateMotivaPractice = (answers) => {
   // P1 = Sí: Respuestas P2, P3, P4, P5
   const p2 = answers.p2_paso_posible || answers.comenzoPasoPosible || 'si';
   const p3 = answers.p3_reconocio_avances || answers.reconocioAvances || 'si';
-  const p4 = Array.isArray(answers.p4_acciones) 
-    ? answers.p4_acciones 
+  const p4 = Array.isArray(answers.p4_acciones)
+    ? answers.p4_acciones
     : (Array.isArray(answers.p4_cambio) ? answers.p4_cambio : []);
   const p5 = answers.p5_dificultad || answers.dificultad || 'nada';
 
-  // Dificultades:
-  // D1 · Dificultad elegir paso: P2 in ['a_veces', 'me_costo'] OR P5 === 'elegir_paso'
+  // Indicadores de dificultad (D1–D4, cada uno cuenta una sola vez; P3='no_hubo_avance' NUNCA activa D2)
   const d1 = p2 === 'a_veces' || p2 === 'me_costo' || p5 === 'elegir_paso';
-  // D2 · Dificultad reconocer avances: (P3 in ['a_veces', 'me_costo'] && P3 !== 'no_hubo_avance') OR P5 === 'reconocer_avance'
-  const d2 = p3 === 'a_veces' || p3 === 'me_costo' || p5 === 'reconocer_avance';
-  // D3 · Dificultad ofrecer ayuda: P5 === 'dar_ayuda'
+  const d2 = (p3 === 'a_veces' || p3 === 'me_costo') || (p5 === 'reconocer_avance' && p3 !== 'no_hubo_avance');
   const d3 = p5 === 'dar_ayuda';
-  // D4 · Dificultad no exigir demasiado: P5 === 'no_exigir'
   const d4 = p5 === 'no_exigir';
 
   const diffCount = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0) + (d4 ? 1 : 0);
 
+  let scenario = 'E1';
   let scenarioId = 1;
   let baseBien = '';
   let recomendacion = '';
   let reto = '';
+  let e6Pattern = null;
 
-  // Selección por prioridad absoluta
   if (diffCount >= 2) {
-    // Prioridad 2: Dos o más dificultades diferentes -> Escenario 6
+    // Prioridad 2: Dos o más dificultades diferentes -> Escenario 6 con submatriz literal de 7 filas
+    scenario = 'E6';
     scenarioId = 6;
-    baseBien = 'Identificaste qué aspectos necesitas mejorar para acompañar el aprendizaje de tu hijo.';
-    recomendacion = 'Elige una tarea sencilla, muéstrale cómo empezar y reconoce enseguida el pequeño paso que consiga.';
-    reto = 'Durante dos minutos, ayúdalo a practicar un solo paso y reconoce lo que logre.';
+    baseBien = 'Realizaste una oportunidad de práctica e identificaste más de un aspecto que necesitas ajustar.';
+
+    const submatrix6 = {
+      'D1+D2+D3': {
+        rec: 'Simplifica el primer paso, ofrece la ayuda necesaria y reconoce de inmediato cualquier aproximación observada.',
+        reto: 'En una misma oportunidad, elige un paso posible, ayuda solo lo necesario y observa qué puedes reconocer.'
+      },
+      'D1+D2+D4': {
+        rec: 'Reduce el primer paso y evita aumentar la exigencia antes de que se consiga consistentemente; reconoce las aproximaciones que realmente ocurran.',
+        reto: 'En una oportunidad, mantén un paso sencillo y describe el avance cuando ocurra, sin pedir toda la tarea.'
+      },
+      'D1+D2': {
+        rec: 'Primero selecciona un paso más fácil de intentar. Cuando ocurra una aproximación, reconócela inmediatamente, sin esperar a completar la tarea.',
+        reto: 'En una sola situación, propone un paso pequeño y prepara una frase concreta para reconocerlo si ocurre.'
+      },
+      'D1+D3': {
+        rec: 'Reduce la dificultad del primer paso y ofrece únicamente la ayuda necesaria para que tu hijo tenga una oportunidad real de intentarlo.',
+        reto: 'En una oportunidad cotidiana, elige un paso pequeño y ajusta tu ayuda sin hacer toda la tarea.'
+      },
+      'D1+D4': {
+        rec: 'Elige una aproximación más alcanzable y mantén ese criterio mientras todavía le cueste; no exijas toda la conducta de una vez.',
+        reto: 'En la próxima situación, propone un único paso posible y mantenlo hasta observar cómo responde.'
+      },
+      'D2+D3': {
+        rec: 'Ofrece una ayuda proporcionada y, si se observa una aproximación, descríbela y reconócela en ese momento.',
+        reto: 'En una sola oportunidad, ayuda solo lo necesario y prepara una frase breve para reconocer el avance que ocurra.'
+      },
+      'D2+D4': {
+        rec: 'Mantén un criterio alcanzable y reconoce cada aproximación que ocurra, sin esperar a que complete toda la tarea.',
+        reto: 'En la próxima situación, conserva un paso pequeño y reconoce de inmediato el intento o avance observado.'
+      }
+    };
+
+    const activeKeys = [];
+    if (d1) activeKeys.push('D1');
+    if (d2) activeKeys.push('D2');
+    if (d3) activeKeys.push('D3');
+    if (d4) activeKeys.push('D4');
+    e6Pattern = activeKeys.join('+');
+
+    const row = submatrix6[e6Pattern] || submatrix6['D1+D2'];
+    recomendacion = row.rec;
+    reto = row.reto;
   } else if (d1) {
-    // Prioridad 3: D1 = true -> Escenario 2
+    // Prioridad 3: solo D1 -> Escenario 2
+    scenario = 'E2';
     scenarioId = 2;
-    baseBien = 'Buscaste una oportunidad para enseñarle una conducta.';
-    recomendacion = 'Divide la actividad en acciones más pequeñas y elige una que tu hijo ya pueda intentar.';
-    reto = 'Practica durante dos minutos un solo paso sencillo.';
+    baseBien = 'Realizaste una oportunidad de práctica y pudiste identificar que seleccionar el primer paso fue difícil.';
+    recomendacion = 'Elige una conducta observable y reduce su exigencia hasta encontrar una respuesta que tu hijo pueda intentar con la ayuda apropiada.';
+    reto = 'En la próxima situación, ofrece una sola aproximación pequeña; observa su respuesta antes de aumentar el reto.';
   } else if (d2) {
-    // Prioridad 4: D2 = true -> Escenario 3
+    // Prioridad 4: solo D2 -> Escenario 3
+    scenario = 'E3';
     scenarioId = 3;
-    baseBien = 'Le ofreciste una tarea que podía empezar a realizar.';
-    recomendacion = 'Cuando logre el paso, describe enseguida lo que consiguió.';
-    reto = 'Reconoce un pequeño logro sin esperar que termine toda la tarea.';
+    baseBien = 'Realizaste una oportunidad de práctica e identificaste que reconocer los avances fue difícil.';
+    recomendacion = 'Cuando ocurra una aproximación, descríbela inmediatamente y con claridad; no esperes que termine toda la actividad.';
+    reto = 'En la próxima oportunidad, observa un avance concreto y nómbralo en cuanto ocurra.';
   } else if (d3) {
-    // Prioridad 5: D3 = true -> Escenario 4
+    // Prioridad 5: solo D3 -> Escenario 4
+    scenario = 'E4';
     scenarioId = 4;
-    baseBien = 'Estuviste disponible para acompañar su aprendizaje.';
-    recomendacion = 'Muestra el primer movimiento y deja que tu hijo intente la parte que puede hacer.';
-    reto = 'Ayúdalo a iniciar y espera unos segundos para que participe.';
+    baseBien = 'Realizaste la práctica e identificaste que ajustar la ayuda fue difícil.';
+    recomendacion = 'Ofrece solo el apoyo que necesita para intentar el paso. Si hace falta, muestra la acción y luego dale su turno; evita hacer toda la tarea por él.';
+    reto = 'En una misma situación, muestra o apoya el inicio si lo necesita y deja una oportunidad para que intente el paso.';
   } else if (d4) {
-    // Prioridad 6: D4 = true -> Escenario 5
+    // Prioridad 6: solo D4 -> Escenario 5
+    scenario = 'E5';
     scenarioId = 5;
-    baseBien = 'Identificaste una situación para practicar una habilidad.';
-    recomendacion = 'Reduce la cantidad o dificultad de la tarea hasta que pueda lograr un primer paso.';
-    reto = 'Enséñale un paso sencillo sin pedir toda la actividad.';
-  } else {
-    // Prioridad 7: Ninguno anterior -> Escenario 1 (o 1A si P3 === 'no_hubo_avance')
+    baseBien = 'Realizaste la práctica y reconociste que regular la exigencia fue difícil.';
+    recomendacion = 'Mantén un paso alcanzable. Aumenta el criterio solo después de respuestas consistentes; si aún cuesta, reduce la dificultad.';
+    reto = 'Ofrece un paso sencillo y decide mantenerlo o ajustarlo según lo que observes, sin exigir la tarea completa.';
+  } else if (p3 === 'no_hubo_avance') {
+    // Prioridad 8: Variante 1A sin avance (mismo escenario 1)
+    scenario = 'E1A';
     scenarioId = 1;
-    if (p3 === 'no_hubo_avance') {
-      baseBien = 'Elegiste un paso para practicar con tu hijo y le ofreciste una oportunidad para intentarlo.';
-      recomendacion = 'Si todavía no consigue el paso, hazlo más sencillo o ajusta la ayuda. Reconoce sus avances cuando ocurran.';
-      reto = 'Vuelve a practicar un paso sencillo, ayudándolo a comenzar si lo necesita.';
-    } else {
-      baseBien = 'Comenzaste con un paso que tu hijo podía realizar y reconociste su avance.';
-      recomendacion = 'Sigue practicando ese paso y aumenta la dificultad solo cuando le resulte más fácil.';
-      reto = 'En otra ocasión, invítalo a intentar un pequeño paso más.';
+    baseBien = 'Reportaste que elegiste un paso alcanzable para intentarlo. Que todavía no hubiera un avance no invalida tu práctica.';
+    recomendacion = 'Observa qué pudo dificultar el avance y valora si conviene mantener el paso, ofrecer una ayuda ajustada o hacerlo más sencillo. Reconoce una aproximación cuando realmente ocurra.';
+    reto = 'En la próxima oportunidad, observa cómo responde tu hijo al paso propuesto y decide si conviene mantenerlo, ofrecer una ayuda ajustada o hacerlo más sencillo.';
+  } else {
+    // Prioridad 7: Escenario 1 (P2=Sí, P3=Sí, P5=Nada en particular)
+    scenario = 'E1';
+    scenarioId = 1;
+    baseBien = 'Reportaste que elegiste un paso alcanzable y reconociste los avances que ocurrieron.';
+    recomendacion = 'Repite el paso en otras oportunidades; si se vuelve consistente, aumenta solo un poco el criterio. Si no, conserva o ajusta la ayuda.';
+    reto = 'En la próxima oportunidad, observa si necesita mantener ese paso o intentar uno apenas más difícil.';
+  }
+
+  // Reconocimiento acumulativo P4 (Sec. 13): orden fijo, sin resumen genérico
+  // Orden: preparación, instrucción, modelo, ayuda, oportunidad, reconocimiento (según P3 y omitido en E1), juego
+  const p4Phrases = [];
+  if (p4.includes('preparar_necesario')) {
+    p4Phrases.push('También preparaste lo necesario antes de comenzar.');
+  }
+  if (p4.includes('instruccion_clara')) {
+    p4Phrases.push('También diste una instrucción clara y concreta.');
+  }
+  if (p4.includes('mostre_primer_paso')) {
+    p4Phrases.push('También mostraste cómo realizar el primer paso.');
+  }
+  if (p4.includes('ofreci_ayuda')) {
+    p4Phrases.push('También ofreciste una ayuda para comenzar.');
+  }
+  if (p4.includes('oportunidad_intentar')) {
+    p4Phrases.push('También le diste la oportunidad de intentarlo.');
+  }
+  if (p4.includes('reconoci_avances') && p3 !== 'no_hubo_avance' && scenario !== 'E1') {
+    if (p3 === 'si') {
+      p4Phrases.push('También reconociste un avance cuando ocurrió.');
+    } else if (p3 === 'a_veces') {
+      p4Phrases.push('También reportaste que reconociste algunos avances, aunque no siempre.');
+    } else if (p3 === 'me_costo') {
+      p4Phrases.push('También reportaste que intentaste reconocer un avance, aunque te resultó difícil.');
     }
   }
-
-  // Complemento P4: solo para escenarios 1–6
-  // Orden fijo:
-  // 1. preparar_necesario -> 'preparaste lo necesario antes de comenzar'
-  // 2. instruccion_clara -> 'diste una instrucción clara y concreta'
-  // 3. mostre_ayude -> 'le mostraste cómo hacerlo o lo ayudaste a comenzar'
-  // 4. oportunidad_intentar -> 'le diste la oportunidad de intentarlo'
-  // 5. reconoci_avances -> 'reconociste los avances que consiguió'
-  // 6. segui_iniciativa -> 'seguiste su iniciativa durante el juego'
-  const actionClauses = [];
-  if (p4.includes('preparar_necesario')) actionClauses.push('preparaste lo necesario antes de comenzar');
-  if (p4.includes('instruccion_clara')) actionClauses.push('diste una instrucción clara y concreta');
-  if (p4.includes('mostre_ayude')) actionClauses.push('le mostraste cómo hacerlo o lo ayudaste a comenzar');
-  if (p4.includes('oportunidad_intentar')) actionClauses.push('le diste la oportunidad de intentarlo');
-  if (p4.includes('reconoci_avances') && p3 !== 'no_hubo_avance') actionClauses.push('reconociste los avances que consiguió');
-  if (p4.includes('segui_iniciativa')) actionClauses.push('seguiste su iniciativa durante el juego');
-
-  let complementoP4 = '';
-  if (actionClauses.length >= 4) {
-    complementoP4 = ' También pusiste en práctica varias de las estrategias que has aprendido.';
-  } else if (actionClauses.length === 1) {
-    complementoP4 = ` También ${actionClauses[0]}.`;
-  } else if (actionClauses.length === 2) {
-    complementoP4 = ` También ${actionClauses[0]} y ${actionClauses[1]}.`;
-  } else if (actionClauses.length === 3) {
-    complementoP4 = ` También ${actionClauses[0]}, ${actionClauses[1]} y ${actionClauses[2]}.`;
+  if (p4.includes('segui_iniciativa')) {
+    p4Phrases.push('También seguiste su iniciativa durante el juego.');
   }
 
-  const bienFinal = `${baseBien}${complementoP4}`;
+  const bienFinal = p4Phrases.length > 0
+    ? `${baseBien}\n${p4Phrases.join('\n')}`
+    : baseBien;
 
   return {
+    scenario,
+    e6Pattern,
     type: `scenario_${scenarioId}`,
     scenarioId,
     scenario_id: scenarioId,
@@ -748,9 +1066,12 @@ export const evaluateDaEjemploPractice = (answers) => {
   // Prioridad 1: P1 = Hoy no -> Escenario 7 (H5_FB_07)
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
       escenario: 7,
       id_fb: 'H5_FB_07',
+      useThreeCardsOnE7: true,
+      headerTitle: 'Hoy no realizaste la práctica',
       title: 'Hoy no fue posible realizar la práctica',
       message: 'Hoy no realizaste la práctica y puedes retomarla en otro momento.',
       bien: 'Hoy no realizaste la práctica y puedes retomarla en otro momento.',
@@ -864,18 +1185,14 @@ export const evaluateDaEjemploPractice = (answers) => {
     }
   });
 
+  // Regla sección 14 (0–5 selecciones): mostrar TODAS las cláusulas seleccionadas en orden A→E, una por línea, sin frase genérica
   let bienFinal = baseBien;
-  const countP4 = selectedClauses.length;
-
-  if (countP4 === 1) {
-    bienFinal = `${baseBien} ${selectedClauses[0]}`;
-  } else if (countP4 >= 2 && countP4 <= 3) {
-    bienFinal = `${baseBien} ${selectedClauses.join(' ')}`;
-  } else if (countP4 >= 4) {
-    bienFinal = `${baseBien} También utilizaste varias herramientas que has aprendido en CRECER.`;
+  if (selectedClauses.length > 0) {
+    bienFinal = `${baseBien}\n${selectedClauses.join('\n')}`;
   }
 
   return {
+    scenario: `E${escenario}`,
     type,
     escenario,
     id_fb,
@@ -886,21 +1203,24 @@ export const evaluateDaEjemploPractice = (answers) => {
   };
 };
 
+// Matriz clínica de evaluación para Habilidad 7: Practiquemos juntos (especificación definitiva · D1–D4 + 7-row submatrix E6 + 9 cláusulas P4)
 export const evaluatePractiquenJuntosPractice = (answers) => {
   const pudo = answers.p1_pudo || answers.pudoPracticar || answers.pudoJugar;
-  const p2 = answers.p2_mostro_como || answers.mostroComo;
+  const p2 = answers.p2_ajusto_ayuda || answers.ajustoAyuda || answers.p2_mostro_como || answers.mostroComo;
   const p3 = answers.p3_dio_tiempo || answers.dioTiempoIntentar;
-  const p4 = Array.isArray(answers.p4_acciones) 
-    ? answers.p4_acciones 
+  const p4 = Array.isArray(answers.p4_acciones)
+    ? answers.p4_acciones
     : (Array.isArray(answers.accionesPractiquenJuntos) ? answers.accionesPractiquenJuntos : []);
   const p5 = answers.p5_dificultad || answers.dificultadPractiquenJuntos || answers.dificultad;
 
   // Prioridad 1: P1 = Hoy no -> Escenario 7
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
       escenario: 7,
-      title: 'Hoy no fue posible realizar la práctica',
+      headerTitle: 'Hoy no pudiste realizar la actividad',
+      title: 'Hoy no',
       message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
       bien: '',
       recomendacion: '',
@@ -909,120 +1229,133 @@ export const evaluatePractiquenJuntosPractice = (answers) => {
     };
   }
 
-  // Definición exacta de dificultades según sección 13 y 17.2:
-  // MOSTRAR = P2 in ['a_veces', 'me_costo'] OR P5 === 'mostrar_como'
-  // INTENTAR = P3 in ['a_veces', 'me_costo'] OR P5 === 'dejar_intentar'
-  // AJUSTAR = P5 === 'ajustar_ayuda'
-  // RETIRAR = P5 === 'reducir_ayuda'
-  // P2 'no_necesito_demostracion' es neutral, no cuenta como dificultad.
-  // Un mismo mecanismo reportado en dos preguntas cuenta una sola vez.
-  const diffMostrar = (p2 === 'a_veces' || p2 === 'me_costo') || p5 === 'mostrar_como';
-  const diffIntentar = (p3 === 'a_veces' || p3 === 'me_costo') || p5 === 'dejar_intentar';
-  const diffAjustar = p5 === 'ajustar_ayuda';
-  const diffRetirar = p5 === 'reducir_ayuda';
+  // Definición exacta de dificultades (Sec. 11):
+  // D1 Ajustar ayuda: P2=A veces o Me costó; O P5=Ajustar la ayuda (P2='no_necesito_ayuda' es neutral)
+  // D2 Dejar intentar: P3=A veces o Me costó; O P5=Dejar que lo intentara
+  // D3 Mostrar cómo: P5=Mostrarle cómo cuando lo necesitaba
+  // D4 Retirar ayuda: P5=Reducir la ayuda poco a poco
+  const d1 = (p2 === 'a_veces' || p2 === 'me_costo') || p5 === 'ajustar_ayuda';
+  const d2 = (p3 === 'a_veces' || p3 === 'me_costo') || p5 === 'dejar_intentar';
+  const d3 = p5 === 'mostrar_como';
+  const d4 = p5 === 'reducir_ayuda';
 
-  const diffCount = (diffMostrar ? 1 : 0) + (diffIntentar ? 1 : 0) + (diffAjustar ? 1 : 0) + (diffRetirar ? 1 : 0);
+  const diffCount = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0) + (d4 ? 1 : 0);
 
   let type = '';
   let escenario = 1;
   let baseBien = '';
   let baseRecomendacion = '';
   let baseReto = '';
+  let e6Pattern = null;
 
-  // Prioridad 2: Dos o más dificultades distintas -> Escenario 6
   if (diffCount >= 2) {
+    // Prioridad 2: >=2 dificultades distintas -> Escenario 6 (Submatriz literal de 7 combinaciones)
     type = 'varias_dificultades';
     escenario = 6;
-    baseBien = 'Reconociste aspectos que puedes ajustar para acompañar mejor la práctica.';
-    baseRecomendacion = 'Elige una acción sencilla, muestra un movimiento solo si hace falta y deja que tu hijo intente con la ayuda necesaria.';
-    baseReto = 'Durante dos minutos, deja que intente una acción y ayúdalo solo en lo que necesite.';
-  }
-  // Prioridad 3: MOSTRAR activo -> Escenario 2
-  else if (diffMostrar) {
-    type = 'dificultad_mostrar';
-    escenario = 2;
-    baseBien = 'Buscaste una oportunidad para acompañar el aprendizaje de tu hijo.';
-    baseRecomendacion = 'Si no sabe cómo empezar, muéstrale un movimiento breve y luego dale el turno para intentarlo.';
-    baseReto = 'En la próxima práctica, demuestra solo el primer movimiento y permite que tu hijo lo pruebe.';
-  }
-  // Prioridad 4: INTENTAR activo -> Escenario 3
-  else if (diffIntentar) {
-    type = 'dificultad_intentar';
-    escenario = 3;
-    baseBien = 'Estuviste presente para acompañar a tu hijo.';
-    baseRecomendacion = 'Después de una instrucción o demostración, espera y permite que haga su propio intento antes de intervenir.';
-    baseReto = 'En la próxima oportunidad, espera unos segundos antes de ayudar.';
-  }
-  // Prioridad 5: AJUSTAR activo -> Escenario 4
-  else if (diffAjustar) {
+    baseBien = 'Identificaste más de un aspecto que puedes ajustar al acompañar la práctica.';
+
+    const submatrix6 = {
+      'D1+D2+D3': {
+        rec: 'Demuestra un paso solo si hace falta, ajusta el apoyo a la parte difícil y da tiempo para que tu hijo lo intente.',
+        reto: 'En la próxima práctica, muestra un paso, ayuda solo en lo necesario y espera su respuesta.'
+      },
+      'D1+D2+D4': {
+        rec: 'Ofrece una ayuda proporcionada, deja tiempo para el intento y, cuando pueda avanzar, reduce una sola pista sin retirar todo el apoyo.',
+        reto: 'En la siguiente oportunidad, espera su intento y ajusta o reduce una única ayuda según lo que observes.'
+      },
+      'D1+D2': {
+        rec: 'Reduce la ayuda a lo necesario y, después de ofrecerla, deja tiempo real para que tu hijo intente la acción.',
+        reto: 'En la próxima oportunidad, ayuda solo en una parte y espera antes de intervenir de nuevo.'
+      },
+      'D1+D3': {
+        rec: 'Si hace falta una demostración, muestra un movimiento breve; después observa y ajusta la ayuda solo a lo que le cuesta.',
+        reto: 'En la próxima práctica, muestra solo un paso si es necesario y ofrece apoyo únicamente en la parte difícil.'
+      },
+      'D1+D4': {
+        rec: 'Primero ajusta la ayuda a la dificultad actual; cuando observes que puede avanzar con menos apoyo, retira una pista y vuelve a ofrecerla si la necesita.',
+        reto: 'En otra oportunidad, prueba una ayuda proporcionada y retira una sola pista cuando pueda intentar sin ella.'
+      },
+      'D2+D3': {
+        rec: 'Si necesita una demostración, muéstrale un paso sencillo y, después, espera para que él lo intente sin completar la tarea por él.',
+        reto: 'En la próxima práctica, muestra un movimiento y dale tiempo para realizar su propio intento.'
+      },
+      'D2+D4': {
+        rec: 'Da tiempo para el intento antes de intervenir; si una ayuda ya no parece necesaria, redúcela sin negarla cuando vuelva a necesitarla.',
+        reto: 'En otra oportunidad, espera antes de ayudar y prueba retirar una pista que ya no necesite.'
+      }
+    };
+
+    const activeKeys = [];
+    if (d1) activeKeys.push('D1');
+    if (d2) activeKeys.push('D2');
+    if (d3) activeKeys.push('D3');
+    if (d4) activeKeys.push('D4');
+    e6Pattern = activeKeys.join('+');
+
+    const row = submatrix6[e6Pattern] || submatrix6['D1+D2'];
+    baseRecomendacion = row.rec;
+    baseReto = row.reto;
+  } else if (d1) {
+    // Prioridad 3: solo D1 -> Escenario 4 · Ajustar la ayuda
     type = 'dificultad_ajustar';
     escenario = 4;
-    baseBien = 'Identificaste una actividad en la que tu hijo podía participar.';
-    baseRecomendacion = 'Observa qué parte puede hacer y ayúdalo solo en el movimiento que todavía le cuesta.';
-    baseReto = 'Ayúdalo en una sola parte y deja que complete por sí mismo lo demás.';
-  }
-  // Prioridad 6: RETIRAR activo -> Escenario 5
-  else if (diffRetirar) {
+    baseBien = 'Reconociste que ajustar la ayuda fue una parte difícil de la práctica.';
+    baseRecomendacion = 'Observa qué parte puede hacer sin apoyo y ofrece una pista o ayuda solo en el movimiento que todavía le cuesta. Si no basta, ajusta el apoyo.';
+    baseReto = 'En otra oportunidad, deja una parte a cargo de tu hijo y ayúdalo únicamente donde lo necesite.';
+  } else if (d2) {
+    // Prioridad 4: solo D2 -> Escenario 3 · Dejar intentar
+    type = 'dificultad_intentar';
+    escenario = 3;
+    baseBien = 'Realizaste la práctica y reportaste que dar tiempo para intentar fue difícil en alguna medida.';
+    baseRecomendacion = 'Después de una instrucción o demostración, espera y deja que haga su intento antes de intervenir, mientras sea seguro.';
+    baseReto = 'En tu próxima oportunidad, espera unos segundos antes de brindar una ayuda.';
+  } else if (d3) {
+    // Prioridad 5: solo D3 -> Escenario 2 · Mostrar cómo
+    type = 'dificultad_mostrar';
+    escenario = 2;
+    baseBien = 'Realizaste una oportunidad de práctica y reconociste una dificultad que puedes ajustar.';
+    baseRecomendacion = 'Si no sabe cómo empezar, muéstrale un movimiento breve y después dale tiempo para intentarlo.';
+    baseReto = 'En la próxima práctica, demuestra solo el primer movimiento si lo necesita y permite su turno.';
+  } else if (d4) {
+    // Prioridad 6: solo D4 -> Escenario 5 · Retirar ayuda
     type = 'dificultad_retirar';
     escenario = 5;
-    baseBien = 'Ofreciste acompañamiento durante la práctica.';
-    baseRecomendacion = 'Cuando pueda repetir un movimiento con facilidad, prueba retirar una pista o reducir un apoyo; si vuelve a necesitarlo, ofrécelo.';
-    baseReto = 'En la próxima práctica, reduce una sola ayuda que parezca innecesaria.';
-  }
-  // Prioridad 7: Ninguno activo -> Escenario 1
-  else {
+    baseBien = 'Identificaste que disminuir el apoyo durante la práctica te resultó difícil.';
+    baseRecomendacion = 'Cuando observes que puede repetir un movimiento con menos apoyo, prueba retirar una sola pista; vuelve a ofrecerla si la necesita.';
+    baseReto = 'En la próxima práctica, prueba reducir una ayuda concreta cuando haya señales de que puede intentarlo sin ella.';
+  } else {
+    // Prioridad 7: ninguna dificultad -> Escenario 1 · Sin dificultades
     type = 'sin_dificultades';
     escenario = 1;
-    baseBien = 'Le diste a tu hijo oportunidad de practicar y lo acompañaste respetando su participación.';
-    baseRecomendacion = 'Sigue observando qué puede intentar por sí mismo y ayúdalo solo cuando lo necesite.';
-    baseReto = 'En otra oportunidad, espera un poco antes de ofrecer una ayuda que ya no necesite.';
+    baseBien = 'Realizaste una oportunidad de práctica y no reportaste dificultades en las preguntas del registro.';
+    baseRecomendacion = 'Continúa observando qué puede intentar y ofrece ayuda únicamente cuando sea necesaria.';
+    baseReto = 'En otra oportunidad, observa si puedes retirar una pista que ya no necesite.';
   }
 
-  // Complemento P4 (Sección 17.4):
-  // Cero marcas: no agregar complemento
-  // 1-3 marcas: orden canónico de cláusulas literales
-  // 4-8 marcas: frase general «También pusiste en práctica varias de las estrategias que has aprendido.»
-  const actionClauses = {
-    preparar_necesario: 'preparaste lo necesario',
-    instruccion_clara: 'diste una instrucción clara',
-    mostre_como: 'mostraste cómo hacerlo',
-    tiempo_intentar: 'le diste tiempo para intentar',
-    ajuste_ayuda: 'ajustaste tu ayuda',
-    reduje_ayuda: 'redujiste una ayuda cuando pudo avanzar',
-    reconoci_esfuerzo: 'reconociste su esfuerzo o avance',
-    segui_iniciativa: 'seguiste su iniciativa durante el juego'
-  };
-
-  const canonicalOrder = [
-    'preparar_necesario',
-    'instruccion_clara',
-    'mostre_como',
-    'tiempo_intentar',
-    'ajuste_ayuda',
-    'reduje_ayuda',
-    'reconoci_esfuerzo',
-    'segui_iniciativa'
+  // Reconocimiento acumulativo P4 (Sec. 14): 0–9 marcas en orden exacto, sin resumir ni truncar
+  const p4PhrasesMap = [
+    { key: 'preparar_necesario', text: 'También preparaste lo necesario antes de comenzar.' },
+    { key: 'instruccion_clara', text: 'También diste una instrucción clara.' },
+    { key: 'mostre_como', text: 'También informaste que mostraste cómo hacerlo.' },
+    { key: 'tiempo_intentar', text: 'También informaste que le diste tiempo para intentar.' },
+    { key: 'ajuste_ayuda', text: 'También informaste que ajustaste la ayuda.' },
+    { key: 'reduje_ayuda', text: 'También informaste que redujiste una ayuda cuando consideraste que podía avanzar.' },
+    { key: 'reconoci_esfuerzo', text: 'También informaste que reconociste su esfuerzo o avance.' },
+    { key: 'segui_iniciativa', text: 'También informaste que seguiste su iniciativa durante el juego.' },
+    { key: 'elegi_paso', text: 'También informaste que elegiste un paso que tu hijo podía intentar.' }
   ];
 
-  const selectedActions = canonicalOrder.filter(key => {
-    if (key === 'mostre_como' && p2 === 'no_necesito_demostracion') return false;
-    return p4.includes(key);
-  });
+  const selectedPhrases = p4PhrasesMap
+    .filter(item => p4.includes(item.key))
+    .map(item => item.text);
 
-  let enrichment = '';
-  if (selectedActions.length === 1) {
-    enrichment = ` También ${actionClauses[selectedActions[0]]}.`;
-  } else if (selectedActions.length === 2) {
-    enrichment = ` También ${actionClauses[selectedActions[0]]} y ${actionClauses[selectedActions[1]]}.`;
-  } else if (selectedActions.length === 3) {
-    enrichment = ` También ${actionClauses[selectedActions[0]]}, ${actionClauses[selectedActions[1]]} y ${actionClauses[selectedActions[2]]}.`;
-  } else if (selectedActions.length >= 4) {
-    enrichment = ' También pusiste en práctica varias de las estrategias que has aprendido.';
-  }
-
-  const finalBien = baseBien + enrichment;
+  const finalBien = selectedPhrases.length > 0
+    ? `${baseBien}\n${selectedPhrases.join('\n')}`
+    : baseBien;
 
   return {
+    scenario: `E${escenario}`,
+    e6Pattern,
     type,
     escenario,
     bien: finalBien,
@@ -1038,14 +1371,13 @@ export const evaluateAnticipatePractice = (answers) => {
   // Prioridad 1: P1 = Hoy no -> Escenario 7
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
       scenarioId: 7,
       scenario_id: 7,
+      headerTitle: 'Hoy no pudiste realizar la actividad',
       title: 'Hoy no',
       message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.',
-      bien: '',
-      recomendacion: '',
-      reto: '',
       action: 'reprogramar',
       status: 'Reprogramada'
     };
@@ -1129,20 +1461,22 @@ export const evaluateAnticipatePractice = (answers) => {
   if (p4.includes('ofreci_opciones')) actionClauses.push('ofreciste opciones posibles');
   if (p4.includes('ayude_comenzar')) actionClauses.push('ayudaste a tu hijo a comenzar');
 
+  // Regla única vigente P4 (0–5 selecciones): incluir TODAS las cláusulas marcadas en orden canónico, sin resumen genérico
   let complementoP4 = '';
-  if (actionClauses.length >= 4) {
-    complementoP4 = ' También pusiste en práctica varias de las estrategias que has aprendido.';
-  } else if (actionClauses.length === 1) {
+  if (actionClauses.length === 1) {
     complementoP4 = ` También ${actionClauses[0]}.`;
   } else if (actionClauses.length === 2) {
     complementoP4 = ` También ${actionClauses[0]} y ${actionClauses[1]}.`;
-  } else if (actionClauses.length === 3) {
-    complementoP4 = ` También ${actionClauses[0]}, ${actionClauses[1]} y ${actionClauses[2]}.`;
+  } else if (actionClauses.length >= 3) {
+    const allButLast = actionClauses.slice(0, -1).join(', ');
+    const last = actionClauses[actionClauses.length - 1];
+    complementoP4 = ` También ${allButLast} y ${last}.`;
   }
 
   const bienFinal = `${baseBien}${complementoP4}`;
 
   return {
+    scenario: `E${scenarioId}`,
     type: `scenario_${scenarioId}`,
     scenarioId,
     scenario_id: scenarioId,
@@ -1158,148 +1492,159 @@ export const evaluateAnticipatePractice = (answers) => {
 };
 
 
+// Matriz clínica de evaluación para Habilidad 9: Pon límites (especificación definitiva · D1–D4 + 7-row submatrix E6 + A–I)
 export const evaluatePonLimitesPractice = (answers) => {
   const pudo = answers.p1_pudo || answers.pudoPracticar || answers.pudoJugar;
   const p2 = answers.p2_limite_claro || answers.limiteClaro;
   const p3 = answers.p3_mantuvo_sin_ceder || answers.mantuvoSinCeder;
-  const p4 = Array.isArray(answers.p4_acciones) 
-    ? answers.p4_acciones 
+  const p4 = Array.isArray(answers.p4_acciones)
+    ? answers.p4_acciones
     : (Array.isArray(answers.accionesPonLimites) ? answers.accionesPonLimites : []);
   const p5 = answers.p5_dificultad || answers.dificultad;
 
-  // Prioridad 1: P1 = «Hoy no» -> Escenario 7
+  // Prioridad 1: P1 = «Hoy no» -> Escenario 7 (mensaje único + reprogramar / volver a Mi plan)
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
       escenario: 7,
-      title: 'Hoy no fue posible realizar la práctica',
-      message: 'Reconociste que hoy no pudiste realizar la práctica prevista.',
-      bien: 'Reconociste que hoy no pudiste realizar la práctica prevista.',
-      recomendacion: 'Puedes reprogramar sin penalización. No necesitas provocar un conflicto para practicar límites: espera una situación cotidiana apropiada.',
-      reto: 'Elige otra oportunidad y prepara una frase corta sobre qué conducta esperas y qué alternativa puedes ofrecer.',
+      headerTitle: 'Hoy no pudiste realizar la práctica',
+      title: 'Hoy no',
+      message: 'Puedes reprogramar sin penalización. No necesitas provocar un conflicto para practicar límites: espera una situación cotidiana apropiada.',
+      bien: '',
+      recomendacion: '',
+      reto: '',
       status: 'Reprogramada'
     };
   }
 
-  // Grupos independientes (Sección 13):
-  // CALMA: P5 = «Mantener mi calma»
-  // CLARIDAD: P2 = «A veces» o «Me costó», O P5 = «Expresar un límite claro»
-  // SOSTENER: P3 = «A veces» o «Me costó», O P5 = «Sostenerlo ante la protesta» (P3 «No hubo protesta» es neutral)
-  // SEGURIDAD_ALTERNATIVA: P5 = «Detener una conducta insegura y enseñar una alternativa»
-  const diffCalma = p5 === 'calma' || p5 === 'mantener_calma';
-  const diffClaridad = (p2 === 'a_veces' || p2 === 'me_costo') || (p5 === 'claridad' || p5 === 'expresar_limite');
-  const diffSostener = (p3 === 'a_veces' || p3 === 'me_costo') || (p5 === 'sostener' || p5 === 'sostener_protesta');
-  const diffSeguridad = p5 === 'seguridad_alternativa' || p5 === 'detener_insegura';
+  // Grupos independientes (Sec. 13):
+  // D1 CALMA: P5 = Mantener mi calma
+  // D2 CLARIDAD: P2 = A veces o Me costó, O P5 = Expresar un límite claro
+  // D3 SOSTENER: P3 = A veces o Me costó, O P5 = Sostenerlo ante la protesta (P3='no_hubo_protesta' es neutral)
+  // D4 SEGURIDAD_ALTERNATIVA: P5 = Detener una conducta insegura y enseñar una alternativa
+  const d1 = p5 === 'calma' || p5 === 'mantener_calma';
+  const d2 = (p2 === 'a_veces' || p2 === 'me_costo') || (p5 === 'claridad' || p5 === 'expresar_limite');
+  const d3 = (p3 === 'a_veces' || p3 === 'me_costo') || (p5 === 'sostener' || p5 === 'sostener_protesta');
+  const d4 = p5 === 'seguridad_alternativa' || p5 === 'detener_insegura';
 
-  const diffCount = (diffCalma ? 1 : 0) + (diffClaridad ? 1 : 0) + (diffSostener ? 1 : 0) + (diffSeguridad ? 1 : 0);
+  const diffCount = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0) + (d4 ? 1 : 0);
 
   let type = '';
   let escenario = 1;
   let baseBien = '';
   let baseRecomendacion = '';
   let baseReto = '';
+  let e6Pattern = null;
 
-  // Prioridad 2: Dos o más grupos activos -> Escenario 6
   if (diffCount >= 2) {
+    // Prioridad 2: >=2 grupos activos -> Escenario 6 + submatriz literal de 7 combinaciones (Sec. 12.1)
     type = 'varias_dificultades';
     escenario = 6;
-    baseBien = 'Intentaste establecer límites en una situación que exigía varias acciones a la vez.';
-    baseRecomendacion = 'No necesitas hacerlo todo de inmediato. Prioriza seguridad, después usa una regla clara y una alternativa sencilla. Solicita apoyo si necesitas recuperar la calma.';
-    baseReto = 'En tu próxima práctica, elige un solo límite y concéntrate en decirlo con claridad y sostenerlo con respeto.';
-  }
-  // Prioridad 3: CALMA activo -> Escenario 2
-  else if (diffCalma) {
+    baseBien = 'Realizaste una oportunidad de práctica y reconociste varios aspectos que necesitas seguir fortaleciendo.';
+
+    const submatrix6 = {
+      'D1+D2+D3': {
+        rec: 'Comienza con una regla sencilla, exprésala con calma y mantenla mientras acompañas la emoción de tu hijo.',
+        reto: 'Elige un límite cotidiano y concéntrate en decirlo claramente y mantenerlo con respeto.'
+      },
+      'D2+D3+D4': {
+        rec: 'Prioriza la seguridad, comunica una regla clara y mantenla mientras enseñas una alternativa apropiada.',
+        reto: 'En una oportunidad segura, practica expresar el límite y ofrecer una conducta alternativa.'
+      },
+      'D1+D2': {
+        rec: 'Antes de intervenir, utiliza una frase breve y concreta que puedas expresar con calma.',
+        reto: 'Prepara una frase de límite y utilízala con un tono tranquilo.'
+      },
+      'D1+D3': {
+        rec: 'Mantén una regla razonable sin entrar en discusiones prolongadas. Acompaña la emoción sin cambiar el límite solo para terminar la protesta.',
+        reto: 'Practica sostener una regla breve mientras acompañas la molestia de tu hijo.'
+      },
+      'D2+D3': {
+        rec: 'Expresa claramente qué conducta esperas y mantén la regla cuando siga siendo apropiada, aunque exista protesta.',
+        reto: 'Comunica una regla concreta y ofrece una elección dentro del límite.'
+      },
+      'D2+D4': {
+        rec: 'Primero protege frente al riesgo. Después comunica un límite claro y enseña una alternativa segura.',
+        reto: 'Practica una frase que indique qué no se permite y qué puede hacer en su lugar.'
+      },
+      'D3+D4': {
+        rec: 'Detén la conducta insegura y mantén una regla apropiada. Cuando sea posible, enseña una alternativa sin cambiar el límite por la protesta.',
+        reto: 'Practica mantener un límite de seguridad y enseñar una alternativa en un momento tranquilo.'
+      }
+    };
+
+    const activeKeys = [];
+    if (d1) activeKeys.push('D1');
+    if (d2) activeKeys.push('D2');
+    if (d3) activeKeys.push('D3');
+    if (d4) activeKeys.push('D4');
+    e6Pattern = activeKeys.join('+');
+
+    const row = submatrix6[e6Pattern] || submatrix6['D1+D2'];
+    baseRecomendacion = row.rec;
+    baseReto = row.reto;
+  } else if (d1) {
+    // Prioridad 3: CALMA -> Escenario 2
     type = 'mantener_calma';
     escenario = 2;
-    baseBien = 'Intentaste establecer un límite y reconocer lo que ocurría, aunque mantener tu calma fue difícil.';
-    baseRecomendacion = 'Antes de responder, reduce tu tono y usa una frase corta. No necesitas discutir ni lograr que deje de llorar para sostener la regla.';
-    baseReto = 'En la próxima oportunidad, practica una frase de límite con voz tranquila antes de añadir más explicaciones.';
-  }
-  // Prioridad 4: CLARIDAD activo -> Escenario 3
-  else if (diffClaridad) {
+    baseBien = 'Identificaste una situación en la que necesitabas establecer un límite y reconociste que te costó mantener la calma.';
+    baseRecomendacion = 'Utiliza una frase corta y un tono tranquilo. Evita discutir repetidamente. Puedes acompañar la molestia de tu hijo mientras mantienes una regla apropiada.';
+    baseReto = 'En la siguiente oportunidad, expresa el límite con una frase breve y evita añadir explicaciones durante la protesta.';
+  } else if (d2) {
+    // Prioridad 4: CLARIDAD -> Escenario 3
     type = 'limite_concreto';
     escenario = 3;
-    baseBien = 'Identificaste que era necesario orientar la conducta de tu hijo.';
-    baseRecomendacion = 'Sustituye expresiones vagas como «pórtate bien» por una acción observable: «Los carros van al suelo; no se lanzan».';
-    baseReto = 'En otra oportunidad, comunica un solo límite claro y añade qué puede hacer en su lugar.';
-  }
-  // Prioridad 5: SOSTENER activo -> Escenario 4
-  else if (diffSostener) {
+    baseBien = 'Realizaste una oportunidad de práctica y reconociste que necesitas mejorar la claridad del límite.';
+    baseRecomendacion = 'Comunica una regla específica y comprensible. En lugar de decir «pórtate bien», explica qué conducta esperas o cuál no está permitida.';
+    baseReto = 'Practica una frase breve que indique el límite y una alternativa adecuada.';
+  } else if (d3) {
+    // Prioridad 5: SOSTENER -> Escenario 4
     type = 'sostener_protesta';
     escenario = 4;
-    baseBien = 'Buscaste responder a una situación que exigía sostener un acuerdo.';
-    baseRecomendacion = 'Cuando el límite es apropiado, no lo cambies solo para detener la protesta. Puedes reconocer su enojo y cumplir lo anunciado con calma.';
-    baseReto = 'En el siguiente cambio de actividad, mantén una regla breve y ofrécele una elección que no cambie el límite.';
-  }
-  // Prioridad 6: SEGURIDAD_ALTERNATIVA activo -> Escenario 5
-  else if (diffSeguridad) {
+    baseBien = 'Realizaste una oportunidad para establecer un límite y reportaste que mantenerlo ante la protesta te resultó difícil.';
+    baseRecomendacion = 'Cuando la regla sigue siendo apropiada, evita cambiarla únicamente para terminar la protesta. Reconoce la emoción de tu hijo y mantén lo acordado sin amenazas ni discusiones prolongadas.';
+    baseReto = 'En la siguiente transición cotidiana, mantén una regla clara y ofrece una elección que no modifique el límite.';
+  } else if (d4) {
+    // Prioridad 6: SEGURIDAD_ALTERNATIVA -> Escenario 5
     type = 'seguridad_alternativa';
     escenario = 5;
-    baseBien = 'Intentaste intervenir ante una conducta difícil y cuidar la situación.';
-    baseRecomendacion = 'Si algo puede lastimar, detén primero la conducta u objeto inseguro. Cuando tu hijo pueda escuchar, enséñale una manera breve de pedir ayuda, esperar o expresar su enojo.';
-    baseReto = 'Ante una situación segura para practicar, modela una alternativa simple y reconoce el primer intento.';
-  }
-  // Prioridad 7: Sin grupos activos -> Escenario 1
-  else {
+    baseBien = 'Identificaste una dificultad para intervenir ante una conducta insegura y enseñar una alternativa.';
+    baseRecomendacion = 'Si una conducta puede lastimar, protege primero a las personas y detén el riesgo. Cuando tu hijo esté disponible para aprender, enséñale una forma segura de expresar lo que necesita.';
+    baseReto = 'En un momento tranquilo, practica con tu hijo una alternativa sencilla que pueda utilizar en lugar de la conducta insegura.';
+  } else {
+    // Prioridad 7: Sin grupos activos -> Escenario 1
     type = 'sin_dificultades';
     escenario = 1;
-    baseBien = 'Comunicando el límite con claridad, buscaste mantener una regla apropiada y respetuosa.';
-    baseRecomendacion = 'Continúa observando qué necesita tu hijo: a veces bastará una instrucción breve, y otras veces necesitará acompañamiento o ayuda.';
-    baseReto = 'En otra oportunidad, reconoce de inmediato un intento concreto de respetar el límite.';
+    baseBien = 'Reportaste que pudiste expresar un límite claro y no señalaste dificultades para mantenerlo durante esta oportunidad.';
+    baseRecomendacion = 'Continúa utilizando límites breves y apropiados. Cuando tu hijo intente respetarlos, reconoce específicamente lo que hizo.';
+    baseReto = 'En otra situación cotidiana, comunica una regla clara y reconoce un intento de cumplirla.';
   }
 
-  // Complemento P4 (Sección 14):
-  const p4ClauseMap = {
-    A: 'Seguiste su iniciativa durante un momento de juego',
-    segui_iniciativa: 'Seguiste su iniciativa durante un momento de juego',
-    B: 'Reconociste un intento adecuado con un elogio específico',
-    reconoci_intento: 'Reconociste un intento adecuado con un elogio específico',
-    C: 'Diste una instrucción clara y concreta',
-    instruccion_clara: 'Diste una instrucción clara y concreta',
-    D: 'Preparaste el ambiente o anticipaste lo que iba a ocurrir',
-    prepare_ambiente: 'Preparaste el ambiente o anticipaste lo que iba a ocurrir',
-    E: 'Propusiste un paso alcanzable',
-    propuse_paso: 'Propusiste un paso alcanzable',
-    F: 'Mostraste cómo hacerlo o ajustaste tu ayuda',
-    mostre_ayude: 'Mostraste cómo hacerlo o ajustaste tu ayuda',
-    G: 'Reconociste y acompañaste su emoción',
-    reconoci_emocion: 'Reconociste y acompañaste su emoción',
-    H: 'Comunicaste y mantuviste un límite claro',
-    comunique_limite: 'Comunicaste y mantuviste un límite claro',
-    I: 'Detuviste una conducta insegura y enseñaste una alternativa',
-    detuve_insegura: 'Detuviste una conducta insegura y enseñaste una alternativa'
-  };
+  // Reconocimiento acumulativo P4 (Sec. 14): A–I en orden fijo, TODAS las seleccionadas sin resumen genérico
+  const p4ClauseList = [
+    { code: 'A', text: 'Seguiste su iniciativa durante un momento de juego.' },
+    { code: 'B', text: 'Reconociste una conducta adecuada con un elogio específico.' },
+    { code: 'C', text: 'Diste una instrucción clara y concreta.' },
+    { code: 'D', text: 'Preparaste el ambiente o anticipaste lo que iba a ocurrir.' },
+    { code: 'E', text: 'Mostraste cómo realizar una conducta.' },
+    { code: 'F', text: 'Propusiste un paso alcanzable.' },
+    { code: 'G', text: 'Ajustaste o redujiste una ayuda durante la práctica.' },
+    { code: 'H', text: 'Enseñaste una alternativa a la conducta problemática.' },
+    { code: 'I', text: 'Reportaste que comunicaste y mantuviste un límite claro.' }
+  ];
 
-  const canonicalP4Order = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
-  const aliasesMap = {
-    segui_iniciativa: 'A',
-    reconoci_intento: 'B',
-    instruccion_clara: 'C',
-    prepare_ambiente: 'D',
-    propuse_paso: 'E',
-    mostre_ayude: 'F',
-    reconoci_emocion: 'G',
-    comunique_limite: 'H',
-    detuve_insegura: 'I'
-  };
+  const selectedClauses = p4ClauseList
+    .filter(item => p4.includes(item.code))
+    .map(item => item.text);
 
-  const markedCodes = canonicalP4Order.filter(code => {
-    return p4.includes(code) || Object.entries(aliasesMap).some(([alias, c]) => c === code && p4.includes(alias));
-  });
-
-  let enrichment = '';
-  if (markedCodes.length === 1) {
-    enrichment = ` ${p4ClauseMap[markedCodes[0]]}.`;
-  } else if (markedCodes.length === 2 || markedCodes.length === 3) {
-    const joinedClauses = markedCodes.map(code => p4ClauseMap[code]).join('; ');
-    enrichment = ` También pusiste en práctica otras estrategias: ${joinedClauses}.`;
-  } else if (markedCodes.length >= 4) {
-    enrichment = ' También pusiste en práctica varias de las estrategias que has aprendido.';
-  }
-
-  const finalBien = baseBien + enrichment;
+  const finalBien = selectedClauses.length > 0
+    ? `${baseBien}\n${selectedClauses.join('\n')}`
+    : baseBien;
 
   return {
+    scenario: `E${escenario}`,
+    e6Pattern,
     type,
     escenario,
     bien: finalBien,
@@ -1309,189 +1654,328 @@ export const evaluatePonLimitesPractice = (answers) => {
   };
 };
 
+// Matriz clínica de evaluación para Habilidad 8: Enseña qué hacer (especificación definitiva · D1–D4 + 7-row submatrix E6 + A1–A9)
 export const evaluateEnsenaQueHacerPractice = (answers) => {
-  const pudo = answers.pudoPracticar || answers.pudoJugar;
-  const sustituyoNo = answers.sustituyoNo || 'si';
-  const nombroCuerpo = answers.nombroCuerpo || 'si';
-  const canalSeguro = answers.canalSeguro || 'si';
-  const elogioCambio = answers.elogioCambio || 'si';
-  const dificultad = answers.dificultad || 'ninguna';
+  const pudo = answers.p1_pudo || answers.pudoPracticar || answers.pudoJugar;
+  const p2 = answers.p2_eligio_alternativa || answers.eligioAlternativa;
+  const p3 = answers.p3_oportunidad_practica || answers.oportunidadAlternativa;
+  const p4 = Array.isArray(answers.p4_acciones)
+    ? answers.p4_acciones
+    : (Array.isArray(answers.accionesEnsenaQueHacer) ? answers.accionesEnsenaQueHacer : []);
+  const p5 = answers.p5_dificultad || answers.dificultadEnsenaQueHacer || answers.dificultad;
 
-  // Escenario 1: Respondió «Hoy no» a la primera pregunta
+  // Prioridad 1: P1 = Hoy no -> Escenario 7
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
-      title: 'Hoy no fue el momento de la práctica',
-      message: 'Hoy no pudiste realizar la actividad. Puedes intentarlo en cualquier momento del día.',
-      bien: 'Reconociste que hoy no tuviste la oportunidad de cambiar una orden por una acción positiva.',
-      recomendacion: 'Esta habilidad no requiere tiempo extra; solo cambiar la frase en el momento en que ibas a decir "¡No!".',
-      reto: 'Elige una sola orden negativa típica (como "no corras") y cámbiala por "camina despacio".',
+      escenario: 7,
+      headerTitle: 'Hoy no pudiste realizar la práctica',
+      title: 'Hoy no',
+      message: 'Hoy no pudiste realizar la práctica. Puedes intentarlo en otro momento.',
+      bien: '',
+      recomendacion: '',
+      reto: '',
       status: 'Reprogramada'
     };
   }
 
-  // Detectar dificultades reportadas
-  const diffBombardeo = sustituyoNo === 'solo_prohibi' || dificultad === 'bombardeo_no';
-  const diffDiscursos = nombroCuerpo === 'orden_abstracta' || dificultad === 'discursos_largos';
-  const diffCanal = canalSeguro === 'sin_alternativa' || dificultad === 'prohibir_sin_canal';
-  const diffAsumir = dificultad === 'asumir_sabe';
+  // Matriz única de dificultades (Sec. 10.3):
+  // D1 Elegir una alternativa: P2 = A veces o Me costó; O P5 = Elegir una alternativa ('ya_tenia_alternativa' es neutral!)
+  // D2 Dar oportunidad de práctica: P3 = A veces o Me costó; O P5 = Darle oportunidad de practicarla
+  // D3 Enseñar cómo utilizarla: P5 = Enseñarle cómo hacerlo
+  // D4 Reconocer o responder: P5 = Reconocer o responder a su utilización
+  const d1 = (p2 === 'a_veces' || p2 === 'me_costo') || p5 === 'elegir_alternativa';
+  const d2 = (p3 === 'a_veces' || p3 === 'me_costo') || p5 === 'dar_oportunidad';
+  const d3 = p5 === 'ensenar_como';
+  const d4 = p5 === 'reconocer_responder';
 
-  const diffCount = (diffBombardeo ? 1 : 0) + (diffDiscursos ? 1 : 0) + (diffCanal ? 1 : 0) + (diffAsumir ? 1 : 0);
+  const diffCount = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0) + (d4 ? 1 : 0);
 
-  // Escenario 2: Múltiples dificultades
-  if (diffCount > 1) {
-    return {
-      type: 'varias_dificultades',
-      bien: 'Tomaste consciencia de cuántas veces al día usamos el "No" en automático.',
-      recomendacion: 'Empieza por una sola acción del cuerpo: cada vez que quieras decir "no toques", di "las manos en los bolsillos".',
-      reto: 'Practica una sola frase positiva de acción en la tarde de hoy.',
-      status: 'Realizada'
+  let escenario = 1;
+  let type = 'sin_dificultades';
+  let baseBien = '';
+  let baseRecomendacion = '';
+  let baseReto = '';
+  let e6Pattern = null;
+
+  if (diffCount >= 2) {
+    // Prioridad 2: >=2 dificultades distintas -> Escenario 6 + submatriz literal de 7 combinaciones
+    escenario = 6;
+    type = 'varias_dificultades';
+    baseBien = 'Identificaste más de un aspecto que puedes fortalecer para enseñar una alternativa.';
+
+    const submatrix6 = {
+      'D1+D2+D3': {
+        rec: 'Selecciona una alternativa sencilla, enséñala claramente y organiza una oportunidad para intentarla.',
+        reto: 'Elige una alternativa, muéstrala si hace falta y permite un ensayo breve.'
+      },
+      'D1+D2+D4': {
+        rec: 'Elige una alternativa alcanzable, ofrece una oportunidad para practicarla y responde apropiadamente si tu hijo intenta utilizarla.',
+        reto: 'Selecciona una alternativa, facilita su práctica y reconoce el intento cuando aparezca.'
+      },
+      'D1+D2': {
+        rec: 'Elige una alternativa sencilla y prepara una ocasión tranquila para que tu hijo intente utilizarla.',
+        reto: 'Define una conducta alternativa y ofrece una oportunidad breve para practicarla.'
+      },
+      'D1+D3': {
+        rec: 'Elige primero una alternativa concreta; después explícale o muéstrale cómo utilizarla.',
+        reto: 'Selecciona una alternativa y enséñala con una frase sencilla o un ejemplo breve.'
+      },
+      'D1+D4': {
+        rec: 'Define una alternativa adecuada y prepárate para reconocer o responder cuando tu hijo intente utilizarla.',
+        reto: 'Elige una alternativa y observa una oportunidad para responder a su intento.'
+      },
+      'D2+D3': {
+        rec: 'Explica o demuestra una alternativa concreta y ofrece tiempo para ensayarla con la ayuda necesaria.',
+        reto: 'Enséñale una alternativa y dale oportunidad de probarla.'
+      },
+      'D2+D4': {
+        rec: 'Ofrece una oportunidad para practicar la alternativa y reconoce o responde cuando aparezca un intento observable.',
+        reto: 'En la siguiente ocasión, permite un intento y responde de manera específica.'
+      }
     };
+
+    const activeKeys = [];
+    if (d1) activeKeys.push('D1');
+    if (d2) activeKeys.push('D2');
+    if (d3) activeKeys.push('D3');
+    if (d4) activeKeys.push('D4');
+    e6Pattern = activeKeys.join('+');
+
+    const row = submatrix6[e6Pattern] || submatrix6['D1+D2'];
+    baseRecomendacion = row.rec;
+    baseReto = row.reto;
+  } else if (d1) {
+    // Prioridad 3: solo D1 -> Escenario 2
+    escenario = 2;
+    type = 'elegir_alternativa';
+    baseBien = 'Realizaste una oportunidad de práctica e identificaste dificultad para elegir una alternativa.';
+    baseRecomendacion = 'Identifica qué necesita expresar o conseguir tu hijo, elige una respuesta concreta que pueda realizar y explícasela brevemente cuando esté dispuesto a aprender.';
+    baseReto = 'Elige una situación cotidiana, define una alternativa sencilla y enséñala con una frase breve.';
+  } else if (d2) {
+    // Prioridad 4: solo D2 -> Escenario 3
+    escenario = 3;
+    type = 'oportunidad_practica';
+    baseBien = 'Realizaste la práctica y reportaste que ofrecer una oportunidad de ensayo te resultó difícil.';
+    baseRecomendacion = 'Después de explicar la alternativa, ofrece un momento tranquilo para que tu hijo pueda intentarla, con apoyo si lo necesita.';
+    baseReto = 'En la siguiente oportunidad, deja que intente una alternativa antes de intervenir, siempre que sea seguro.';
+  } else if (d3) {
+    // Prioridad 5: solo D3 -> Escenario 4
+    escenario = 4;
+    type = 'ensenar_alternativa';
+    baseBien = 'Realizaste la práctica y reconociste que enseñar la alternativa te resultó difícil.';
+    baseRecomendacion = 'Explica con palabras sencillas qué puede hacer o muéstrale un ejemplo breve. Después, ofrece la oportunidad de intentarlo.';
+    baseReto = 'En un momento tranquilo, enseña una sola alternativa mediante una frase o demostración breve.';
+  } else if (d4) {
+    // Prioridad 6: solo D4 -> Escenario 5
+    escenario = 5;
+    type = 'reconocer_responder';
+    baseBien = 'Realizaste la práctica e identificaste que reconocer o responder a la alternativa fue difícil.';
+    baseRecomendacion = 'Cuando aparezca un intento de usar la alternativa, reconoce la acción y responde de modo apropiado a la necesidad que comunica.';
+    baseReto = 'En la próxima oportunidad, observa si aparece la alternativa y responde a ese intento de manera específica.';
+  } else {
+    // Prioridad 7: Ninguna dificultad -> Escenario 1
+    escenario = 1;
+    type = 'sin_dificultades';
+    baseBien = 'Realizaste una oportunidad de práctica y reportaste que trabajaste una conducta alternativa, sin señalar dificultades en las respuestas de este registro.';
+    baseRecomendacion = 'Continúa enseñando esa alternativa en momentos tranquilos y reconoce los intentos cuando aparezcan.';
+    baseReto = 'En otra oportunidad cotidiana, vuelve a enseñarle o facilitarle el uso de esa alternativa.';
   }
 
-  // Escenario 3: Le costó dejar de usar el "No" en automático
-  if (diffBombardeo) {
-    return {
-      type: 'costo_bombardeo',
-      bien: 'Notaste la inercia de usar órdenes prohibitivas en momentos de prisa.',
-      recomendacion: 'El cerebro infantil procesa con lentitud las negaciones. En vez de decir lo que debe frenar, di directamente la acción que esperas ver.',
-      reto: 'Reemplaza "¡No grites!" por "Háblame en un susurro como si fuera un secreto".',
-      status: 'Realizada'
-    };
-  }
+  // Reconocimiento acumulativo P4 (Sec. 10.6): A1–A9 en orden fijo, sin resumen genérico
+  const p4ClauseList = [
+    { key: 'A1', text: 'También reportaste que compartiste un momento de juego siguiendo su iniciativa.' },
+    { key: 'A2', text: 'También reportaste que elogiaste una conducta adecuada o un intento observable.' },
+    { key: 'A3', text: 'También reportaste que diste una instrucción clara y concreta.' },
+    { key: 'A4', text: 'También reportaste que preparaste el ambiente o los materiales.' },
+    { key: 'A5', text: 'También reportaste que mostraste cómo realizar la conducta.' },
+    { key: 'A6', text: 'También reportaste que elegiste un primer paso alcanzable.' },
+    { key: 'A7', text: 'También reportaste que ajustaste o redujiste la ayuda según lo que necesitaba.' },
+    { key: 'A8', text: 'También reportaste que enseñaste qué podía hacer en lugar de la conducta problemática.' },
+    { key: 'A9', text: 'También reportaste que respondiste cuando tu hijo intentó utilizar la alternativa. Esto no implica necesariamente que lo elogiaras.' }
+  ];
 
-  // Escenario 4: Usó discursos abstractos (ej. "pórtate bien")
-  if (diffDiscursos) {
-    return {
-      type: 'costo_discursos',
-      bien: 'Tuviste la intención de corregir y guiar a tu hijo.',
-      recomendacion: 'Frases como "sé educado" o "compórtate" no le dan instrucciones claras a sus músculos. Nombra las manos, los pies o el volumen de la voz.',
-      reto: 'Usa una indicación motriz exacta: “Pies que caminan despacio” o “Manos que tocan con suavidad”.',
-      status: 'Realizada'
-    };
-  }
+  const selectedPhrases = p4ClauseList
+    .filter(item => p4.includes(item.key))
+    .map(item => item.text);
 
-  // Escenario 5: Prohibió sin ofrecer canal seguro
-  if (diffCanal) {
-    return {
-      type: 'costo_canal',
-      bien: 'Detuviste a tiempo una conducta desordenada o peligrosa.',
-      recomendacion: 'La energía del niño necesita salir. Si no permites que lance bloques, dale una pelota blanda para encestar en un canasto.',
-      reto: 'Ofrece una salida física segura: “Aquí no se salta, pero en este cojín del suelo sí”.',
-      status: 'Realizada'
-    };
-  }
+  const bienFinal = selectedPhrases.length > 0
+    ? `${baseBien}\n${selectedPhrases.join('\n')}`
+    : baseBien;
 
-  // Escenario 6: Asumió que el niño ya sabía qué hacer
-  if (diffAsumir) {
-    return {
-      type: 'costo_asumir',
-      bien: 'Esperabas que tu hijo pudiera autorregularse por sí mismo.',
-      recomendacion: 'A los 3 a 6 años, los niños no siempre deducen la alternativa correcta cuando se les dice que paren. Modela y muestra la acción exacta.',
-      reto: 'Muestra tú con tu propio cuerpo cómo caminar despacio o hablar en voz baja.',
-      status: 'Realizada'
-    };
-  }
-
-  // Escenario 7: Práctica excelente
   return {
-    type: 'perfect',
-    bien: 'Transformaste la orden negativa en una acción motora positiva y concreta.',
-    recomendacion: 'Tu hijo colaborará con mucha más rapidez cuando sus oídos escuchen el movimiento exacto que debe realizar.',
-    reto: 'Enseña hoy otra conducta alternativa en un momento de juego o salida a la calle.',
+    scenario: `E${escenario}`,
+    e6Pattern,
+    type,
+    escenario,
+    bien: bienFinal,
+    recomendacion: baseRecomendacion,
+    reto: baseReto,
     status: 'Realizada'
   };
 };
 
+// Matriz clínica de evaluación para Habilidad 10: Sé constante (especificación definitiva · D1–D4 + 7-row submatrix E6 + A–J + E7 3 tarjetas)
 export const evaluateSeConstantePractice = (answers) => {
-  const pudo = answers.pudoPracticar || answers.pudoJugar;
-  const mismoMensaje = answers.mismoMensaje || 'si';
-  const anticipoCansancio = answers.anticipoCansancio || 'si';
-  const afectoFirmeza = answers.afectoFirmeza || 'si';
-  const dificultad = answers.dificultad || 'ninguna';
+  const pudo = answers.p1_pudo || answers.pudoPracticar || answers.pudoJugar;
+  const p2 = answers.p2_eligio_estrategias || answers.eligioEstrategias;
+  const p3 = answers.p3_mantuvo_ajusto || answers.mantuvoAjusto;
+  const p4 = Array.isArray(answers.p4_acciones)
+    ? answers.p4_acciones
+    : (Array.isArray(answers.accionesSeConstante) ? answers.accionesSeConstante : []);
+  const p5 = answers.p5_dificultad || answers.dificultadSeConstante || answers.dificultad;
 
-  // Escenario 1: Respondió «Hoy no» a la primera pregunta
+  // Prioridad máxima: P1 = Hoy no -> Escenario 7 (conserva 3 tarjetas, sin P4, misión pendiente, no gradúa)
   if (pudo === 'hoy_no' || pudo === 'no') {
     return {
+      scenario: 'E7',
       type: 'hoy_no',
-      title: 'Hoy no fue necesario sostener una regla clave',
-      message: 'Hoy no pudiste realizar la actividad. No hace falta crear situaciones forzadas.',
-      bien: 'Reconociste que el día fluyó sin contratiempos en las rutinas.',
-      recomendacion: 'La constancia se construye en las rutinas de siempre: dormir, ordenar, comida y pantallas.',
-      reto: 'Elige una sola regla de oro para sostenerla idéntica hoy y mañana.',
+      escenario: 7,
+      useThreeCardsOnE7: true,
+      headerTitle: 'Hoy no realizaste tu práctica',
+      title: 'Hoy no',
+      message: 'Hoy no realizaste tu práctica. Puedes retomarla en otra oportunidad.',
+      bien: 'Hoy no realizaste tu práctica. Puedes retomarla en otra oportunidad.',
+      recomendacion: 'Elige un momento cotidiano en el que puedas utilizar alguna de las estrategias aprendidas, sin necesidad de crear una situación especial.',
+      reto: 'Reprograma tu última misión y vuelve a intentarlo cuando tengas una oportunidad.',
       status: 'Reprogramada'
     };
   }
 
-  // Detectar dificultades reportadas
-  const diffHumor = dificultad === 'reglas_humor';
-  const diffCeder = anticipoCansancio === 'cedi_cansancio' || dificultad === 'ceder_agotamiento' || mismoMensaje === 'cambie_opinion';
-  const diffAmenazas = dificultad === 'amenazas_sin_cumplir';
-  const diffCulpa = dificultad === 'culpa_regla';
+  // Grupos de dificultad (Sec. 11):
+  // D1 Selección: P2 = A veces o Me costó; O P5 = Elegir qué estrategias utilizar
+  // D2 Mantener o ajustar: P3 = A veces o Me costó; O P5 = Mantenerlas o ajustarlas según la situación (P3='no_necesario_ajustes' es neutral)
+  // D3 Retomar: P5 = Retomarlas después de una dificultad
+  // D4 Generalizar: P5 = Utilizarlas en otro momento o contexto
+  const d1 = (p2 === 'a_veces' || p2 === 'me_costo') || p5 === 'elegir_estrategias';
+  const d2 = (p3 === 'a_veces' || p3 === 'me_costo') || p5 === 'mantener_ajustar';
+  const d3 = p5 === 'retomar_dificultad';
+  const d4 = p5 === 'otro_contexto';
 
-  const diffCount = (diffHumor ? 1 : 0) + (diffCeder ? 1 : 0) + (diffAmenazas ? 1 : 0) + (diffCulpa ? 1 : 0);
+  const diffCount = (d1 ? 1 : 0) + (d2 ? 1 : 0) + (d3 ? 1 : 0) + (d4 ? 1 : 0);
 
-  // Escenario 2: Múltiples dificultades
-  if (diffCount > 1) {
-    return {
-      type: 'varias_dificultades',
-      bien: 'Identificaste los momentos en que la fatiga o el cambio de humor debilitan la constancia.',
-      recomendacion: 'Es mejor tener 2 reglas que se cumplen el 100% de las veces que 10 reglas que se rompen con frecuencia.',
-      reto: 'Reduce tus reglas a una sola no negociable hoy y manténla con firmeza y calma.',
-      status: 'Realizada'
+  let escenario = 1;
+  let type = 'sin_dificultades';
+  let baseBien = '';
+  let baseRecomendacion = '';
+  let baseReto = '';
+  let e6Pattern = null;
+
+  if (diffCount >= 2) {
+    // Escenario 6 · Múltiples + Submatriz literal 12.1 (7 combinaciones exactas)
+    escenario = 6;
+    type = 'varias_dificultades';
+    baseBien = 'Realizaste tu última práctica de CRECER e identificaste varios aspectos que necesitas seguir fortaleciendo.';
+
+    const submatrix6 = {
+      'D1+D2+D3': {
+        rec: 'Después de una dificultad, identifica qué quieres enseñar, selecciona una estrategia y ajusta las ayudas para retomar la práctica.',
+        reto: 'En una nueva oportunidad, elige una estrategia sencilla y adapta un apoyo si es necesario.'
+      },
+      'D1+D2+D4': {
+        rec: 'Para trasladar lo aprendido a otra situación, identifica la conducta que quieres favorecer, selecciona estrategias pertinentes y adapta su aplicación.',
+        reto: 'Utiliza una herramienta conocida en otro momento y ajusta cómo la aplicas.'
+      },
+      'D1+D2': {
+        rec: 'Identifica primero qué quieres enseñar y elige una estrategia adecuada. Después, observa si necesitas mantenerla o ajustar la ayuda.',
+        reto: 'En otra oportunidad, selecciona una estrategia y revisa si necesitas adaptar cómo la utilizas.'
+      },
+      'D1+D3': {
+        rec: 'Después de una dificultad, vuelve a observar qué necesita tu hijo y selecciona una herramienta conocida para retomar la práctica.',
+        reto: 'Elige una estrategia sencilla y utilízala en una nueva oportunidad.'
+      },
+      'D1+D4': {
+        rec: 'Para utilizar una estrategia en otro contexto, comienza por identificar qué conducta quieres favorecer y qué ayuda puede necesitar tu hijo.',
+        reto: 'Selecciona una herramienta conocida y pruébala en otro momento de la rutina.'
+      },
+      'D2+D3': {
+        rec: 'Si una estrategia no funcionó como esperabas, revisa la exigencia, las condiciones y las ayudas antes de retomarla.',
+        reto: 'Recupera una rutina conocida y ajusta un apoyo cuando lo necesites.'
+      },
+      'D2+D4': {
+        rec: 'En otros momentos pueden cambiar las condiciones. Mantén el propósito de aprendizaje, pero adapta las instrucciones o las ayudas.',
+        reto: 'Aplica una estrategia conocida en otro contexto, ajustándola a la situación.'
+      }
     };
+
+    const activeKeys = [];
+    if (d1) activeKeys.push('D1');
+    if (d2) activeKeys.push('D2');
+    if (d3) activeKeys.push('D3');
+    if (d4) activeKeys.push('D4');
+    e6Pattern = activeKeys.join('+');
+
+    const row = submatrix6[e6Pattern] || submatrix6['D1+D2'];
+    baseRecomendacion = row.rec;
+    baseReto = row.reto;
+  } else if (d1) {
+    // E2 · Seleccionar
+    escenario = 2;
+    type = 'seleccionar';
+    baseBien = 'Realizaste tu práctica y reconociste que elegir las estrategias apropiadas todavía te resulta difícil.';
+    baseRecomendacion = 'Antes de actuar, identifica qué conducta quieres enseñar o favorecer. Después, selecciona una o dos herramientas que puedan ayudarte.';
+    baseReto = 'En otra situación cotidiana, observa qué ocurre y elige una estrategia antes de intervenir.';
+  } else if (d2) {
+    // E3 · Mantener o ajustar
+    escenario = 3;
+    type = 'mantener_ajustar';
+    baseBien = 'Realizaste tu práctica e identificaste que mantener o ajustar las estrategias fue difícil en esta oportunidad.';
+    baseRecomendacion = 'Mantén una expectativa apropiada, pero observa si necesitas cambiar la instrucción, reducir el paso o proporcionar otra ayuda.';
+    baseReto = 'Practica una rutina conocida y ajusta un apoyo cuando sea necesario.';
+  } else if (d3) {
+    // E4 · Retomar
+    escenario = 4;
+    type = 'retomar';
+    baseBien = 'Realizaste tu práctica y reconociste que te cuesta retomar las estrategias después de una dificultad.';
+    baseRecomendacion = 'Cuando una oportunidad no salga como esperabas, identifica qué puedes preparar o cambiar antes de volver a intentarlo.';
+    baseReto = 'Recupera una estrategia aprendida en una nueva oportunidad, sin intentar compensar todo lo que ocurrió antes.';
+  } else if (d4) {
+    // E5 · Generalizar
+    escenario = 5;
+    type = 'generalizar';
+    baseBien = 'Realizaste tu práctica e identificaste que utilizar las estrategias en otros momentos o contextos todavía te resulta difícil.';
+    baseRecomendacion = 'Comienza por una situación parecida a otra en la que ya hayas practicado. Ofrece las ayudas necesarias y reconoce los intentos de tu hijo.';
+    baseReto = 'Elige otro momento de tu rutina y utiliza una herramienta que ya conozcas.';
+  } else {
+    // E1 · Sin dificultades
+    escenario = 1;
+    type = 'sin_dificultades';
+    baseBien = 'Realizaste tu última práctica de CRECER y no reportaste dificultades para seleccionar, mantener o ajustar las estrategias en esta oportunidad.';
+    baseRecomendacion = 'Continúa aprovechando situaciones cotidianas para utilizar lo aprendido. Puedes cambiar las estrategias o las ayudas según lo que tu hijo necesite.';
+    baseReto = 'Elige otro momento de tu rutina para practicar las estrategias que resulten útiles.';
   }
 
-  // Escenario 3: Reglas dependientes del humor o nivel de cansancio del adulto
-  if (diffHumor) {
-    return {
-      type: 'costo_humor',
-      bien: 'Notaste cómo influye tu nivel de paciencia en las normas familiares.',
-      recomendacion: 'Para un niño, que una regla cambie según el humor del adulto genera confusión e inseguridad. La regla debe ser predecible siempre.',
-      reto: 'Mantén la misma respuesta acordada sin importar si estás relajado o con prisa.',
-      status: 'Realizada'
-    };
-  }
+  // Reconocimiento acumulativo P4 (Sec. 13): A–J en orden fijo, TODAS las seleccionadas sin resumen genérico
+  const p4ClauseList = [
+    { code: 'A', text: 'Seguiste su iniciativa durante un momento de juego.' },
+    { code: 'B', text: 'Reconociste una conducta adecuada con un elogio específico.' },
+    { code: 'C', text: 'Diste una instrucción clara y concreta.' },
+    { code: 'D', text: 'Preparaste el ambiente o anticipaste lo que iba a ocurrir.' },
+    { code: 'E', text: 'Mostraste cómo realizar una conducta.' },
+    { code: 'F', text: 'Propusiste un paso alcanzable.' },
+    { code: 'G', text: 'Ajustaste o redujiste una ayuda durante la práctica.' },
+    { code: 'H', text: 'Enseñaste una alternativa a la conducta problemática.' },
+    { code: 'I', text: 'Reportaste que comunicaste y mantuviste un límite claro.' },
+    { code: 'J', text: 'Reportaste que utilizaste una estrategia aprendida y la adaptaste o retomaste según la situación.' }
+  ];
 
-  // Escenario 4: Ceder por agotamiento ante la insistencia
-  if (diffCeder) {
-    return {
-      type: 'costo_ceder',
-      bien: 'Reconociste que el cansancio al final del día pone a prueba la paciencia.',
-      recomendacion: 'Si un "No" se convierte en "Sí" después de 5 minutos de quejas, el niño aprende a quejarse 6 minutos la próxima vez. Respira y mantén la calma.',
-      reto: 'Anticipa tu cansancio nocturno y sostén la regla acordada sin vacilar.',
-      status: 'Realizada'
-    };
-  }
+  const selectedClauses = p4ClauseList
+    .filter(item => p4.includes(item.code))
+    .map(item => item.text);
 
-  // Escenario 5: Amenazas sin cumplir o consecuencias vacías
-  if (diffAmenazas) {
-    return {
-      type: 'costo_amenazas',
-      bien: 'Observaste la tentación de advertir consecuencias sin llevarlas a cabo.',
-      recomendacion: 'Cumplir lo que dices con serenidad genera confianza y seguridad en tu hijo. Di solo lo que estés dispuesto a sostener con amor.',
-      reto: 'Promete o advierte únicamente lo que cumplirás hoy con total certeza.',
-      status: 'Realizada'
-    };
-  }
+  const finalBien = selectedClauses.length > 0
+    ? `${baseBien}\n${selectedClauses.join('\n')}`
+    : baseBien;
 
-  // Escenario 6: Culpa por mantener la regla firme
-  if (diffCulpa) {
-    return {
-      type: 'costo_culpa',
-      bien: 'Tu preocupación refleja tu gran amor y sensibilidad hacia tu hijo.',
-      recomendacion: 'La constancia no es rigidez ni frialdad: es la baranda protectora que le da seguridad a tu hijo para crecer sin ansiedad.',
-      reto: 'Acompaña la firmeza de tu regla con un abrazo cálido y palabras de cariño.',
-      status: 'Realizada'
-    };
-  }
-
-  // Escenario 7: Práctica excelente
   return {
-    type: 'perfect',
-    bien: 'Mantuviste el mismo mensaje con firmeza serena y afecto, sin ceder ante la fatiga.',
-    recomendacion: 'La predictibilidad es el regalo más grande para el desarrollo emocional de tu hijo. Tu coherencia le da paz.',
-    reto: 'Celebra con un abrazo el logro de mantener la rutina de hoy con constancia.',
+    scenario: `E${escenario}`,
+    e6Pattern,
+    type,
+    escenario,
+    bien: finalBien,
+    recomendacion: baseRecomendacion,
+    reto: baseReto,
     status: 'Realizada'
   };
 };
@@ -1537,18 +2021,53 @@ export const getLearningProgress = () => {
   return safeGetItem(LEARN_PROGRESS_KEY, {});
 };
 
-export const recordLearningStep = (skillId, stepKey, result) => {
+export const recordLearningStep = (skillId, stepKey, result, meta = null) => {
   if (typeof window === 'undefined') return;
   try {
     const current = getLearningProgress();
-    const skillData = current[skillId] || { steps: {}, completed: false };
+    const skillData = current[skillId] || { steps: {}, quizAttempts: {}, completed: false };
+    skillData.steps = skillData.steps || {};
     skillData.steps[stepKey] = {
       result, // 'identificado' | 'revisado' | 'practicando'
+      ...(meta && typeof meta === 'object' ? meta : {}),
       timestamp: new Date().toISOString()
     };
     current[skillId] = skillData;
     safeSetItem(LEARN_PROGRESS_KEY, current);
   } catch (error) {
     console.error('Error al registrar aprendizaje:', error);
+  }
+};
+
+export const recordQuizAttempt = (skillId, questionKey, chosenOptionId, isCorrect) => {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLearningProgress();
+    const skillData = current[skillId] || { steps: {}, quizAttempts: {}, completed: false };
+    skillData.quizAttempts = skillData.quizAttempts || {};
+    const prev = skillData.quizAttempts[questionKey];
+    const attempts = (prev?.attempts || 0) + 1;
+    skillData.quizAttempts[questionKey] = {
+      firstChoice: prev?.firstChoice ?? chosenOptionId,
+      firstChoiceCorrect: prev?.firstChoiceCorrect ?? Boolean(isCorrect),
+      attempts,
+      retries: Math.max(0, attempts - 1),
+      finalChoice: chosenOptionId,
+      completed: Boolean(prev?.completed || isCorrect),
+      updatedAt: new Date().toISOString()
+    };
+    // Mantener también reflejo en steps para compatibilidad con resumen de pasos
+    skillData.steps = skillData.steps || {};
+    skillData.steps[questionKey] = {
+      result: isCorrect ? 'identificado' : 'en_practica',
+      firstChoice: skillData.quizAttempts[questionKey].firstChoice,
+      attempts,
+      finalChoice: chosenOptionId,
+      timestamp: new Date().toISOString()
+    };
+    current[skillId] = skillData;
+    safeSetItem(LEARN_PROGRESS_KEY, current);
+  } catch (error) {
+    console.error('Error al registrar intento de práctica:', error);
   }
 };

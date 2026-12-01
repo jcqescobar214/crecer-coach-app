@@ -24,7 +24,14 @@ import {
 import { savePracticeLog, evaluatePractice, getSavedPlanHabits, savePlanHabit } from '../data/planStorage';
 import { getSkillById } from '../data/learnBank';
 
-export default function RegisterPracticeScreen({ onBack, onComplete, skillId = 'conecta' }) {
+export default function RegisterPracticeScreen({
+  onBack,
+  onComplete,
+  onGoToPlan,
+  onGoToProgress,
+  onReviewSkill,
+  skillId = 'conecta'
+}) {
   const currentSkill = getSkillById(skillId);
   const isElogia = skillId === 'elogia';
   const isHablaClaro = skillId === 'habla_claro';
@@ -40,13 +47,13 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
   // Practice info from saved plan
   const savedHabits = getSavedPlanHabits();
   const currentHabit = savedHabits.find(h => h.skillId === skillId) || {
-    title: currentSkill?.pruebaloHoy?.title || (isElogia ? 'Reconoce lo que hace bien' : isSeConstante ? 'Mantén tu regla de oro con constancia' : isEnsenaQueHacer ? 'Cambia 1 "NO" por una acción positiva' : isPonLimites ? 'Un límite claro y respetuoso' : isAnticipate ? 'Avisar antes del cambio' : isPractiquenJuntos ? 'Intentémoslo juntos' : isDaEjemplo ? 'Tu misión: muestra cómo se hace' : isHablaClaro ? 'Da una sola indicación' : isMotiva ? 'Un pequeño paso' : '5 minutos juntos'),
+    title: currentSkill?.pruebaloHoy?.title || (isElogia ? 'Reconoce lo que hace bien' : isSeConstante ? 'Mi crianza, cada día' : isEnsenaQueHacer ? 'Enséñale otra forma' : isPonLimites ? 'Un límite claro y respetuoso' : isAnticipate ? 'Avisar antes del cambio' : isPractiquenJuntos ? 'Intentémoslo juntos' : isDaEjemplo ? 'Tu misión: muestra cómo se hace' : isHablaClaro ? 'Da una sola indicación' : isMotiva ? 'Un pequeño paso, integrando lo aprendido.' : '5 minutos juntos'),
     duration: (isElogia || isMotiva || isDaEjemplo || isPractiquenJuntos || isAnticipate || isPonLimites || isEnsenaQueHacer || isSeConstante) ? '2 minutos' : '5 minutos',
     timeOfDay: 'Tarde',
     description: currentSkill?.pruebaloHoy?.description || (isElogia ? 'Elige una actividad con tu hijo. Observa una conducta positiva y elógiala enseguida.' : isSeConstante
-      ? 'Elige una regla cotidiana esencial (sueño, orden, comida o pantallas) y mantén la misma respuesta serena sin ceder al cansancio.'
+      ? 'Elige una situación cotidiana con tu hijo. Observa qué necesita y utiliza las estrategias que puedan ayudarte. Puedes combinar varias, ajustar tu respuesta y reconocer sus intentos.'
       : isEnsenaQueHacer
-      ? 'Cada vez que estés por decir "¡No hagas eso!", transfórmalo en la acción concreta que sí esperas ver en ese momento.'
+      ? 'Piensa en una situación en la que a tu hijo le cuesta actuar de manera adecuada. Elige qué podría hacer en su lugar y enséñaselo en un momento tranquilo. Muéstrale cómo hacerlo si lo necesita, dale oportunidad de practicar y reconoce sus intentos.'
       : isPonLimites
       ? 'Elige una situación cotidiana en la que sea necesario establecer o mantener un límite. Acércate, explica con pocas palabras qué no se permite y qué puede hacer tu hijo en su lugar. Acompaña su emoción, ofrece ayuda si la necesita y reconoce un intento de responder adecuadamente. Retoma las habilidades anteriores solo cuando correspondan.'
       : isAnticipate
@@ -63,45 +70,46 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
   };
 
   // Form states - General & Conecta
-  const [pudoJugar, setPudoJugar] = useState('si'); // 'si' | 'hoy_no'
-  const [dejoElegir, setDejoElegir] = useState('si'); // 'si' | 'a_veces' | 'costo'
-  const [acompanoSinDirigir, setAcompanoSinDirigir] = useState('si'); // 'si' | 'a_veces' | 'costo'
-  const [participacion, setParticipacion] = useState(['comente']); // ['observe', 'comente', 'imite', 'comparti'] (selección múltiple)
-  const [dificultad, setDificultad] = useState('no_instrucciones'); // 'no_instrucciones' | 'mantener_atencion' | 'seguir_iniciativa' | 'nada'
-  const [comentarios, setComentarios] = useState('');
+  const [pudoJugar, setPudoJugar] = useState(null); // null | 'si' | 'hoy_no'
+  const [dejoElegir, setDejoElegir] = useState(null); // null | 'si' | 'a_veces' | 'costo'
+  const [acompanoSinDirigir, setAcompanoSinDirigir] = useState(null); // null | 'si' | 'a_veces' | 'costo'
+  const [participacion, setParticipacion] = useState([]); // opcional 0..4: ['observe', 'comente', 'imite', 'comparti']
+  const [dificultad, setDificultad] = useState(null); // null | 'no_instrucciones' | 'mantener_atencion' | 'seguir_iniciativa' | 'nada'
+  const [formError, setFormError] = useState('');
   const [showReschedulePicker, setShowReschedulePicker] = useState(false);
   const [newRescheduleMoment, setNewRescheduleMoment] = useState('tarde');
 
   const toggleParticipacion = (id) => {
     setParticipacion(prev => {
-      const arr = Array.isArray(prev) ? prev : [prev];
+      const arr = Array.isArray(prev) ? prev : [];
       if (arr.includes(id)) {
-        return arr.length > 1 ? arr.filter(item => item !== id) : arr;
-      } else {
-        return [...arr, id];
+        return arr.filter(item => item !== id);
       }
+      return [...arr, id];
     });
   };
 
   const handleConfirmReschedule = () => {
     savePlanHabit({
       ...currentHabit,
+      skillId,
+      skillTitle: currentSkill?.title || currentHabit.skillTitle,
       timeOfDay: newRescheduleMoment === 'manana' ? 'Mañana' 
                : newRescheduleMoment === 'tarde' ? 'Tarde' 
                : newRescheduleMoment === 'noche' ? 'Noche' 
                : 'Elegir después',
       status: 'Pendiente'
     });
-    onComplete?.();
+    (onGoToPlan || onComplete)?.();
   };
 
-  // Form states - Elogia
+  // Form states - Elogia (sin preselección obligatoria)
   const elogiaActivityKey = currentHabit.activityKey || 'jugar';
-  const [p2aElogia, setP2aElogia] = useState('si'); // 'si' | 'a_veces' | 'costo'
-  const [p2bElogia, setP2bElogia] = useState('si'); // 'si' | 'a_veces' | 'costo'
-  const [oportunidadElogio, setOportunidadElogio] = useState('elogio'); // 'elogio' | 'no_elogio' | 'no_oportunidad'
-  const [comoElogio, setComoElogio] = useState(['especifico', 'inmediato', 'tono_calido']); // array of ['especifico', 'inmediato', 'tono_calido', 'sonrisa_gesto', 'acercarse']
-  const [dificultadElogia, setDificultadElogia] = useState('nada'); // 'nada' | 'especificidad' | 'inmediatez' | 'entusiasmo' | 'oportunidades' | 'habilidad_anterior'
+  const [p2aElogia, setP2aElogia] = useState(null); // null | 'si' | 'a_veces' | 'costo'
+  const [p2bElogia, setP2bElogia] = useState(null); // null | 'si' | 'a_veces' | 'costo'
+  const [oportunidadElogio, setOportunidadElogio] = useState(null); // null | 'elogio' | 'no_elogio' | 'no_oportunidad'
+  const [comoElogio, setComoElogio] = useState([]); // opcional 0..5 sin marcas automáticas
+  const [dificultadElogia, setDificultadElogia] = useState(null); // null | 'nada' | 'especificidad' | 'inmediatez' | 'entusiasmo' | 'oportunidades' | 'habilidad_anterior'
 
   const toggleComoElogio = (id) => {
     setComoElogio(prev => {
@@ -114,11 +122,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Habla Claro
-  const [seAcerco, setSeAcerco] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [unaSolaCosa, setUnaSolaCosa] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [accionesHablaClaro, setAccionesHablaClaro] = useState(['espere_respuesta']); // ['espere_respuesta', 'mostre_como', 'reconoci_cuando', 'repeti_inmediatamente', 'no_realizo_accion']
-  const [dificultadHabla, setDificultadHabla] = useState('nada'); // 'acercarme' | 'hablar_con_calma' | 'dar_instruccion_concreta' | 'esperar_respuesta' | 'nada'
+  // Form states - Habla Claro (sin preselección obligatoria)
+  const [seAcerco, setSeAcerco] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [unaSolaCosa, setUnaSolaCosa] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [accionesHablaClaro, setAccionesHablaClaro] = useState([]); // opcional 0..5 sin marcas automáticas
+  const [dificultadHabla, setDificultadHabla] = useState(null); // null | 'acercarme' | 'hablar_con_calma' | 'dar_instruccion_concreta' | 'esperar_respuesta' | 'nada'
 
   const toggleAccionHablaClaro = (id) => {
     setAccionesHablaClaro(prev => {
@@ -131,11 +139,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Motiva
-  const [comenzoPasoPosible, setComenzoPasoPosible] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [reconocioAvances, setReconocioAvances] = useState('si'); // 'si' | 'a_veces' | 'me_costo' | 'no_hubo_avance'
-  const [accionesMotiva, setAccionesMotiva] = useState([]); // ['preparar_necesario', 'instruccion_clara', 'mostre_ayude', 'oportunidad_intentar', 'reconoci_avances', 'segui_iniciativa']
-  const [dificultadMotiva, setDificultadMotiva] = useState('nada'); // 'nada' | 'elegir_paso' | 'dar_ayuda' | 'reconocer_avance' | 'no_exigir'
+  // Form states - Motiva (sin preselección obligatoria)
+  const [comenzoPasoPosible, setComenzoPasoPosible] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [reconocioAvances, setReconocioAvances] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'no_hubo_avance'
+  const [accionesMotiva, setAccionesMotiva] = useState([]); // opcional 0..7: ['preparar_necesario', 'instruccion_clara', 'mostre_primer_paso', 'ofreci_ayuda', 'oportunidad_intentar', 'reconoci_avances', 'segui_iniciativa']
+  const [dificultadMotiva, setDificultadMotiva] = useState(null); // null | 'elegir_paso' | 'dar_ayuda' | 'reconocer_avance' | 'no_exigir' | 'nada'
   const [motivaInconsistencyError, setMotivaInconsistencyError] = useState('');
 
   const toggleAccionMotiva = (id) => {
@@ -149,11 +157,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Da Ejemplo
-  const [pasoConcreto, setPasoConcreto] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [oportunidadIntentar, setOportunidadIntentar] = useState('si'); // 'si' | 'a_veces' | 'me_costo' | 'no_hubo_oportunidad'
-  const [herramientasDaEjemplo, setHerramientasDaEjemplo] = useState([]); // 0-5 codes: 'A', 'B', 'C', 'D', 'E'
-  const [dificultadDaEjemplo, setDificultadDaEjemplo] = useState('nada'); // 'mostrar_solo_un_paso' | 'darle_tiempo_intentar' | 'reconocer_su_intento' | 'adaptar_el_ejemplo' | 'nada'
+  // Form states - Da Ejemplo (sin preselección obligatoria)
+  const [pasoConcreto, setPasoConcreto] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [oportunidadIntentar, setOportunidadIntentar] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'no_hubo_oportunidad'
+  const [herramientasDaEjemplo, setHerramientasDaEjemplo] = useState([]); // opcional 0-5 codes: 'A', 'B', 'C', 'D', 'E'
+  const [dificultadDaEjemplo, setDificultadDaEjemplo] = useState(null); // null | 'mostrar_solo_un_paso' | 'darle_tiempo_intentar' | 'reconocer_su_intento' | 'adaptar_el_ejemplo' | 'nada'
 
   const toggleHerramientaDaEjemplo = (code) => {
     setHerramientasDaEjemplo(prev => {
@@ -166,11 +174,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Practiquen Juntos
-  const [mostroComo, setMostroComo] = useState('si'); // 'si' | 'a_veces' | 'me_costo' | 'no_necesito_demostracion'
-  const [dioTiempoIntentar, setDioTiempoIntentar] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [accionesPractiquenJuntos, setAccionesPractiquenJuntos] = useState([]); // 0-8 items: 'preparar_necesario', 'instruccion_clara', 'mostre_como', 'tiempo_intentar', 'ajuste_ayuda', 'reduje_ayuda', 'reconoci_esfuerzo', 'segui_iniciativa'
-  const [dificultadPractiquenJuntos, setDificultadPractiquenJuntos] = useState('nada'); // 'nada' | 'mostrar_como' | 'dejar_intentar' | 'ajustar_ayuda' | 'reducir_ayuda'
+  // Form states - Practiquemos juntos (sin preselección obligatoria)
+  const [ajustoAyuda, setAjustoAyuda] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'no_necesito_ayuda'
+  const [dioTiempoIntentar, setDioTiempoIntentar] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [accionesPractiquenJuntos, setAccionesPractiquenJuntos] = useState([]); // opcional 0..9
+  const [dificultadPractiquenJuntos, setDificultadPractiquenJuntos] = useState(null); // null | 'mostrar_como' | 'dejar_intentar' | 'ajustar_ayuda' | 'reducir_ayuda' | 'nada'
   const [practiquenJuntosInconsistencyError, setPractiquenJuntosInconsistencyError] = useState('');
 
   const toggleAccionPractiquenJuntos = (id) => {
@@ -184,11 +192,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Anticípate
-  const [preparasteSituacion, setPreparasteSituacion] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [avisasteQuePasaria, setAvisasteQuePasaria] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [accionesAnticipate, setAccionesAnticipate] = useState([]); // ['ofreci_opciones', 'ayude_comenzar', 'instruccion_clara', 'reconoci_participacion', 'segui_iniciativa']
-  const [dificultadAnticipate, setDificultadAnticipate] = useState('nada'); // 'nada' | 'preparar_ambiente' | 'avisar_con_tiempo' | 'ofrecer_opciones' | 'ayudar_a_comenzar'
+  // Form states - Anticípate (sin preselección obligatoria)
+  const [preparasteSituacion, setPreparasteSituacion] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [avisasteQuePasaria, setAvisasteQuePasaria] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [accionesAnticipate, setAccionesAnticipate] = useState([]); // opcional 0..5
+  const [dificultadAnticipate, setDificultadAnticipate] = useState(null); // null | 'nada' | 'preparar_ambiente' | 'avisar_con_tiempo' | 'ofrecer_opciones' | 'ayudar_a_comenzar'
 
   const toggleAccionAnticipate = (id) => {
     setAccionesAnticipate(prev => {
@@ -201,11 +209,12 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Pon Límites
-  const [limiteClaro, setLimiteClaro] = useState('si'); // 'si' | 'a_veces' | 'me_costo'
-  const [mantuvoSinCeder, setMantuvoSinCeder] = useState('si'); // 'si' | 'a_veces' | 'me_costo' | 'no_hubo_protesta'
-  const [accionesPonLimites, setAccionesPonLimites] = useState([]); // 0-9 codes: 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'
-  const [dificultadPonLimites, setDificultadPonLimites] = useState('nada'); // 'calma' | 'claridad' | 'sostener' | 'seguridad_alternativa' | 'nada'
+  // Form states - Pon Límites (Habilidad 9 · sin preselección obligatoria)
+  const [limiteClaro, setLimiteClaro] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [mantuvoSinCeder, setMantuvoSinCeder] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'no_hubo_protesta'
+  const [accionesPonLimites, setAccionesPonLimites] = useState([]); // opcional 0-9 codes: 'A'..'I'
+  const [dificultadPonLimites, setDificultadPonLimites] = useState(null); // null | 'calma' | 'claridad' | 'sostener' | 'seguridad_alternativa' | 'nada'
+  const [ponLimitesInconsistencyError, setPonLimitesInconsistencyError] = useState('');
 
   const toggleAccionPonLimites = (code) => {
     setAccionesPonLimites(prev => {
@@ -218,48 +227,156 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     });
   };
 
-  // Form states - Enseña qué hacer
-  const [sustituyoNo, setSustituyoNo] = useState('si'); // 'si' | 'a_veces' | 'solo_prohibi'
-  const [nombroCuerpo, setNombroCuerpo] = useState('si'); // 'si' | 'orden_abstracta'
-  const [canalSeguro, setCanalSeguro] = useState('si'); // 'si' | 'sin_alternativa'
-  const [elogioCambio, setElogioCambio] = useState('si'); // 'si' | 'olvide_elogiar'
-  const [dificultadEnsenaQueHacer, setDificultadEnsenaQueHacer] = useState('ninguna'); // 'ninguna' | 'bombardeo_no' | 'discursos_largos' | 'prohibir_sin_canal' | 'asumir_sabe'
+  // Form states - Enseña qué hacer (Habilidad 8 · especificación definitiva, sin preselección obligatoria)
+  const [eligioAlternativa, setEligioAlternativa] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'ya_tenia_alternativa'
+  const [oportunidadAlternativa, setOportunidadAlternativa] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [accionesEnsenaQueHacer, setAccionesEnsenaQueHacer] = useState([]); // opcional 0..9: A1..A9
+  const [dificultadEnsenaQueHacer, setDificultadEnsenaQueHacer] = useState(null); // null | 'elegir_alternativa' | 'dar_oportunidad' | 'ensenar_como' | 'reconocer_responder' | 'nada'
 
-  // Form states - Sé constante
-  const [mismoMensaje, setMismoMensaje] = useState('si'); // 'si' | 'a_veces' | 'cambie_opinion'
-  const [anticipoCansancio, setAnticipoCansancio] = useState('si'); // 'si' | 'cedi_cansancio' | 'sin_cansancio'
-  const [afectoFirmeza, setAfectoFirmeza] = useState('si'); // 'si' | 'con_enojo' | 'distante'
-  const [dificultadSeConstante, setDificultadSeConstante] = useState('ninguna'); // 'ninguna' | 'reglas_humor' | 'ceder_agotamiento' | 'amenazas_sin_cumplir' | 'culpa_regla'
+  const toggleAccionEnsenaQueHacer = (code) => {
+    setAccionesEnsenaQueHacer(prev => {
+      const arr = Array.isArray(prev) ? prev : [];
+      return arr.includes(code) ? arr.filter(i => i !== code) : [...arr, code];
+    });
+  };
+
+  // Form states - Sé constante (Habilidad 10 · especificación definitiva, sin preselección obligatoria)
+  const [eligioEstrategias, setEligioEstrategias] = useState(null); // null | 'si' | 'a_veces' | 'me_costo'
+  const [mantuvoAjusto, setMantuvoAjusto] = useState(null); // null | 'si' | 'a_veces' | 'me_costo' | 'no_necesario_ajustes'
+  const [accionesSeConstante, setAccionesSeConstante] = useState([]); // opcional 0..10: 'A'..'J'
+  const [dificultadSeConstante, setDificultadSeConstante] = useState(null); // null | 'elegir_estrategias' | 'mantener_ajustar' | 'retomar_dificultad' | 'otro_contexto' | 'nada'
+
+  const toggleAccionSeConstante = (code) => {
+    setAccionesSeConstante(prev => {
+      const arr = Array.isArray(prev) ? prev : [];
+      return arr.includes(code) ? arr.filter(i => i !== code) : [...arr, code];
+    });
+  };
 
   // Result state
   const [evaluationResult, setEvaluationResult] = useState(null);
 
   const handleSubmit = () => {
+    if (!pudoJugar) {
+      setFormError('Por favor selecciona una respuesta en la pregunta 1 antes de guardar.');
+      return;
+    }
+
     if (isMotiva && pudoJugar === 'si') {
+      if (!comenzoPasoPosible || !reconocioAvances || !dificultadMotiva) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
       if (reconocioAvances === 'no_hubo_avance' && accionesMotiva.includes('reconoci_avances')) {
-        setMotivaInconsistencyError('Has indicado que "No hubo un avance que reconocer" en la pregunta 3, por lo que no es compatible marcar "Reconocí los avances que consiguió" en la pregunta 4. Por favor revisa estas respuestas antes de guardar.');
+        setMotivaInconsistencyError('Has indicado que «No hubo un avance que reconocer» en la pregunta 3, por lo que no es compatible marcar «Reconocí los avances que consiguió» en la pregunta 4. Por favor revisa estas respuestas antes de guardar.');
         return;
       }
       if (reconocioAvances === 'no_hubo_avance' && dificultadMotiva === 'reconocer_avance') {
-        setMotivaInconsistencyError('Has indicado que "No hubo un avance que reconocer" en la pregunta 3 y a la vez que lo más difícil fue "Reconocer el avance" en la pregunta 5. Por favor revisa estas respuestas para que sean coherentes.');
+        setMotivaInconsistencyError('Has indicado que «No hubo un avance que reconocer» en la pregunta 3 y a la vez que lo más difícil fue «Reconocer el avance» en la pregunta 5. Por favor revisa la pregunta 5 antes de guardar.');
         return;
       }
     }
     setMotivaInconsistencyError('');
 
-    if (isPractiquenJuntos && pudoJugar === 'si') {
-      if (mostroComo === 'no_necesito_demostracion' && accionesPractiquenJuntos.includes('mostre_como')) {
-        setPractiquenJuntosInconsistencyError('Has indicado que "No necesitó demostración" en la pregunta 2, por lo que no es compatible marcar "Mostré cómo hacerlo" en la pregunta 4. Por favor revisa estas respuestas antes de guardar.');
+    if (isConecta && pudoJugar === 'si') {
+      if (!dejoElegir || !acompanoSinDirigir || !dificultad) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
         return;
       }
-      if (mostroComo === 'no_necesito_demostracion' && dificultadPractiquenJuntos === 'mostrar_como') {
-        setPractiquenJuntosInconsistencyError('Has indicado que "No necesitó demostración" en la pregunta 2 y a la vez que lo más difícil fue "Mostrarle cómo cuando lo necesitaba" en la pregunta 5. Por favor revisa estas respuestas para que sean coherentes.');
+    }
+
+    if (isElogia && pudoJugar === 'si') {
+      if (!p2aElogia || !p2bElogia || !oportunidadElogio || !dificultadElogia) {
+        setFormError('Por favor completa las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+    }
+
+    if (isHablaClaro && pudoJugar === 'si') {
+      if (!seAcerco || !unaSolaCosa || !dificultadHabla) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+      if (accionesHablaClaro.includes('reconoci_cuando') && accionesHablaClaro.includes('no_realizo_accion')) {
+        setFormError('Seleccionaste al mismo tiempo «Reconocí cuando lo hizo» y «Mi hijo no realizó la acción» en la pregunta 4. Por favor revisa tu selección antes de guardar.');
+        return;
+      }
+    }
+
+    if (isAnticipate && pudoJugar === 'si') {
+      if (!preparasteSituacion || !avisasteQuePasaria || !dificultadAnticipate) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+    }
+
+    if (isDaEjemplo && pudoJugar === 'si') {
+      if (!pasoConcreto || !oportunidadIntentar || !dificultadDaEjemplo) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+    }
+
+    if (isPractiquenJuntos && pudoJugar === 'si') {
+      if (!ajustoAyuda || !dioTiempoIntentar || !dificultadPractiquenJuntos) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+      if (ajustoAyuda === 'no_necesito_ayuda' && accionesPractiquenJuntos.includes('ajuste_ayuda')) {
+        setPractiquenJuntosInconsistencyError('En la pregunta 2 indicaste «No necesitó ayuda» y en la pregunta 4 marcaste «Ajusté la ayuda a lo que necesitaba». Por favor revisa las preguntas 2 y 4 antes de guardar.');
+        return;
+      }
+      if (ajustoAyuda === 'no_necesito_ayuda' && accionesPractiquenJuntos.includes('reduje_ayuda')) {
+        setPractiquenJuntosInconsistencyError('En la pregunta 2 indicaste «No necesitó ayuda» y en la pregunta 4 marcaste «Reduje una ayuda cuando pudo avanzar». Por favor revisa las preguntas 2 y 4 antes de guardar.');
+        return;
+      }
+      if (ajustoAyuda === 'no_necesito_ayuda' && dificultadPractiquenJuntos === 'ajustar_ayuda') {
+        setPractiquenJuntosInconsistencyError('En la pregunta 2 indicaste «No necesitó ayuda» y en la pregunta 5 elegiste «Ajustar la ayuda». Por favor revisa las preguntas 2 y 5 antes de guardar.');
+        return;
+      }
+      if (ajustoAyuda === 'no_necesito_ayuda' && dificultadPractiquenJuntos === 'reducir_ayuda') {
+        setPractiquenJuntosInconsistencyError('En la pregunta 2 indicaste «No necesitó ayuda» y en la pregunta 5 elegiste «Reducir la ayuda poco a poco». Por favor revisa las preguntas 2 y 5 antes de guardar.');
         return;
       }
     }
     setPractiquenJuntosInconsistencyError('');
 
-    const answers = isHablaClaro ? {
+    if (isPonLimites && pudoJugar === 'si') {
+      if (!limiteClaro || !mantuvoSinCeder || !dificultadPonLimites) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+      if (mantuvoSinCeder === 'no_hubo_protesta' && dificultadPonLimites === 'sostener') {
+        setPonLimitesInconsistencyError('En la pregunta 3 indicaste «No hubo protesta» y en la pregunta 5 seleccionaste «Sostenerlo ante la protesta». Por favor revisa ambas respuestas antes de guardar.');
+        return;
+      }
+    }
+    setPonLimitesInconsistencyError('');
+
+    if (isEnsenaQueHacer && pudoJugar === 'si') {
+      if (!eligioAlternativa || !oportunidadAlternativa || !dificultadEnsenaQueHacer) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+    }
+
+    if (isSeConstante && pudoJugar === 'si') {
+      if (!eligioEstrategias || !mantuvoAjusto || !dificultadSeConstante) {
+        setFormError('Por favor responde las preguntas 2, 3 y 5 antes de guardar tu práctica.');
+        return;
+      }
+    }
+
+    const answers = isElogia ? {
+      p1_pudo: pudoJugar,
+      pudoPracticar: pudoJugar,
+      actividad: elogiaActivityKey,
+      p2a: p2aElogia,
+      p2b: p2bElogia,
+      oportunidadElogio,
+      comoElogio: oportunidadElogio === 'elogio' && Array.isArray(comoElogio) ? comoElogio : [],
+      dificultad: dificultadElogia
+    } : isHablaClaro ? {
       p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
       p2_acercate_calma: seAcerco,
@@ -268,8 +385,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       unaSolaCosa,
       p4_despues: accionesHablaClaro,
       p5_dificultad: dificultadHabla,
-      dificultad: dificultadHabla,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadHabla
     } : isMotiva ? {
       p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
@@ -280,8 +396,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       reconocioAvances,
       p4_acciones: accionesMotiva,
       p5_dificultad: dificultadMotiva,
-      dificultad: dificultadMotiva,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadMotiva
     } : isDaEjemplo ? {
       p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
@@ -292,21 +407,19 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       p4_herramientas: herramientasDaEjemplo,
       herramientasDaEjemplo,
       p5_dificultad: dificultadDaEjemplo,
-      dificultad: dificultadDaEjemplo,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadDaEjemplo
     } : isPractiquenJuntos ? {
       p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
-      p2_mostro_como: mostroComo,
-      mostroComo,
+      p2_ajusto_ayuda: ajustoAyuda,
+      ajustoAyuda,
       p3_dio_tiempo: dioTiempoIntentar,
       dioTiempoIntentar,
       p4_acciones: accionesPractiquenJuntos,
       accionesPractiquenJuntos,
       p5_dificultad: dificultadPractiquenJuntos,
       dificultadPractiquenJuntos,
-      dificultad: dificultadPractiquenJuntos,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadPractiquenJuntos
     } : isAnticipate ? {
       p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
@@ -316,8 +429,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       avisasteQuePasaria,
       p4_acciones: accionesAnticipate,
       p5_dificultad: dificultadAnticipate,
-      dificultad: dificultadAnticipate,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadAnticipate
     } : isPonLimites ? {
       p1_pudo: pudoJugar,
       p2_limite_claro: limiteClaro,
@@ -326,30 +438,37 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
       p5_dificultad: dificultadPonLimites,
       limiteClaro,
       mantuvoSinCeder,
-      dificultad: dificultadPonLimites,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      dificultad: dificultadPonLimites
     } : isEnsenaQueHacer ? {
+      p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
-      sustituyoNo,
-      nombroCuerpo,
-      canalSeguro,
-      elogioCambio,
-      dificultad: dificultadEnsenaQueHacer,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      p2_eligio_alternativa: eligioAlternativa,
+      eligioAlternativa,
+      p3_oportunidad_practica: oportunidadAlternativa,
+      oportunidadAlternativa,
+      p4_acciones: accionesEnsenaQueHacer,
+      accionesEnsenaQueHacer,
+      p5_dificultad: dificultadEnsenaQueHacer,
+      dificultadEnsenaQueHacer,
+      dificultad: dificultadEnsenaQueHacer
     } : isSeConstante ? {
+      p1_pudo: pudoJugar,
       pudoPracticar: pudoJugar,
-      mismoMensaje,
-      anticipoCansancio,
-      afectoFirmeza,
-      dificultad: dificultadSeConstante,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      p2_eligio_estrategias: eligioEstrategias,
+      eligioEstrategias,
+      p3_mantuvo_ajusto: mantuvoAjusto,
+      mantuvoAjusto,
+      p4_acciones: accionesSeConstante,
+      accionesSeConstante,
+      p5_dificultad: dificultadSeConstante,
+      dificultadSeConstante,
+      dificultad: dificultadSeConstante
     } : {
       pudoJugar,
       dejoElegir,
       acompanoSinDirigir,
-      participacion: Array.isArray(participacion) ? participacion : [participacion],
-      dificultad,
-      comentarios: typeof comentarios === 'string' ? comentarios.trim().slice(0, 500) : ''
+      participacion: Array.isArray(participacion) ? participacion : [],
+      dificultad
     };
 
     const result = evaluatePractice(skillId, answers);
@@ -357,20 +476,25 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
     // Save to logs
     savePracticeLog({
       skillId,
-      skillTitle: currentSkill?.title || (isElogia ? 'Elogia' : isSeConstante ? 'Sé constante' : isEnsenaQueHacer ? 'Enseña qué hacer' : isPonLimites ? 'Pon límites' : isAnticipate ? 'Anticípate' : isPractiquenJuntos ? 'Practiquen juntos' : isDaEjemplo ? 'Da ejemplo' : isHablaClaro ? 'Habla claro' : isMotiva ? 'Motiva' : 'Conecta y juega'),
+      skillTitle: currentSkill?.title || 'Conecta y juega',
       habitTitle: currentHabit.title,
-      duration: currentHabit.duration || ((isElogia || isMotiva || isDaEjemplo || isPractiquenJuntos || isAnticipate || isPonLimites || isEnsenaQueHacer || isSeConstante) ? '2 minutos' : '5 minutos'),
+      duration: currentHabit.duration || '5 minutos',
       timeOfDay: currentHabit.timeOfDay || 'Tarde',
+      pudoJugar,
       answers,
       evaluation: result,
       status: result.status
     });
 
+    setFormError('');
     setEvaluationResult(result);
   };
 
   // If evaluation result is ready, show Screen 13 (Feedback)
   if (evaluationResult) {
+    const isHoyNoResult = evaluationResult.type === 'hoy_no' || evaluationResult.status === 'Reprogramada' || evaluationResult.status === 'No realizada';
+    const showThreeCards = !isHoyNoResult || Boolean(evaluationResult.useThreeCardsOnE7);
+
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col max-w-md mx-auto w-full relative pb-10 animate-fadeIn">
         {/* Header */}
@@ -383,134 +507,194 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
             <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
           </button>
           <div className="flex flex-col items-center">
-            <span className="text-base font-black tracking-wider text-[#0F2942]">
-              Crecer
+            <span className="text-base font-black tracking-wider text-[#0F2942] uppercase">
+              CRECER
             </span>
             <span className="text-[11px] font-semibold text-slate-500">
-              {currentSkill?.badge || (isElogia ? 'Habilidad 2 de 9 · Elogia' : isSeConstante ? 'Habilidad 9 de 9 · Sé constante' : isEnsenaQueHacer ? 'Habilidad 7 de 9 · Enseña qué hacer' : isPonLimites ? 'Habilidad 8 de 9 · Pon límites' : isAnticipate ? 'Habilidad 4 de 9 · Anticípate' : isPractiquenJuntos ? 'Habilidad 6 de 9 · Practiquemos juntos' : isDaEjemplo ? 'Habilidad 7 de 9 · Da ejemplo' : isMotiva ? 'Habilidad 5 de 9 · Motiva' : isHablaClaro ? 'Habilidad 3 de 9 · Habla claro' : 'Habilidad 1 de 9 · Conecta y juega')}
+              {`${currentSkill?.badge || 'Habilidad 1 de 10'} · ${currentSkill?.title || 'Conecta y juega'}`}
             </span>
           </div>
-          <div className="w-10 h-10" />
+          <div className="w-10 h-10 flex items-center justify-center">
+            <img src="/conecta/sprout_logo.png" alt="Crecer" className="w-7 h-7 object-contain" />
+          </div>
         </header>
 
         <div className="p-4 flex flex-col gap-4">
-          {/* Ilustración de Celebración con Padre e Hijo */}
+          {/* Encabezado neutro / contextual */}
           <div className="bg-gradient-to-b from-[#E8F8F7] to-white rounded-3xl p-4 border border-[#C8EEEC] flex items-center gap-3">
-            <div className="w-28 h-28 flex-shrink-0">
-              <img 
-                src={isElogia ? "/elogia/illustration_intro.png" : isSeConstante ? "/se_constante/illustration_listo.png" : isEnsenaQueHacer ? "/ensena_que_hacer/illustration_listo.png" : isPonLimites ? "/pon_limites/illustration_listo.png" : isAnticipate ? "/anticipate/illustration_listo.png" : isPractiquenJuntos ? "/practiquen_juntos/illustration_listo.png" : isDaEjemplo ? "/da_ejemplo/illustration_listo.png" : isMotiva ? "/motiva/illustration_listo.png" : isHablaClaro ? "/habla_claro/illustration_listo.png" : "/conecta/illustration_buentrabajo.png"} 
-                alt="Celebración" 
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.target.src = isSeConstante ? '/se_constante/illustration_mision.png' : isEnsenaQueHacer ? '/ensena_que_hacer/illustration_mision.png' : isPonLimites ? '/pon_limites/illustration_mision.png' : isAnticipate ? '/anticipate/illustration_mision.png' : isPractiquenJuntos ? '/practiquen_juntos/illustration_mision.png' : isDaEjemplo ? '/da_ejemplo/illustration_mision.png' : isMotiva ? '/motiva/illustration_mision.png' : isHablaClaro ? '/habla_claro/illustration_mision.png' : '/conecta/illustration_listo.png';
-                }}
+            <div className="w-16 h-16 rounded-2xl bg-white border border-[#C8EEEC] p-2 flex items-center justify-center flex-shrink-0">
+              <img
+                src="/conecta/sprout_logo.png"
+                alt="Crecer"
+                className="w-10 h-10 object-contain"
               />
             </div>
             <div className="flex flex-col">
-              <span className="text-2xl font-black text-[#0F2942] tracking-tight">
-                ¡Buen trabajo!
+              <span className="text-lg font-black text-[#0F2942] tracking-tight">
+                {evaluationResult.headerTitle || (isHoyNoResult ? 'Puedes intentarlo en otro momento' : 'Retroalimentación de tu práctica')}
               </span>
-              <p className="text-xs sm:text-sm font-medium text-slate-700 mt-1 leading-snug">
-                {isElogia ? 'Reconociste una conducta concreta de tu hijo con un elogio oportuno.' : isSeConstante ? 'Sostuviste tu regla con firmeza y cariño, construyendo previsibilidad y calma en tu hogar.' : isEnsenaQueHacer ? 'Transformaste prohibiciones en acciones claras y concretas, guiando a tu hijo con éxito.' : isPonLimites ? 'Sostuviste el límite con serenidad, cuidando el vínculo sin entrar en peleas.' : isAnticipate ? 'Avisaste con anticipación y facilitaste una transición predecible.' : isPractiquenJuntos ? 'Ensayaron juntos una respuesta tranquila jugando y practicando en equipo.' : isDaEjemplo ? 'Mostraste cómo se hace un paso sencillo, diste la oportunidad de probarlo y reconociste el intento.' : isMotiva ? 'Propusiste un paso pequeño y acompañaste el avance de tu hijo.' : isHablaClaro ? 'Practicaste dar instrucciones claras y efectivas.' : 'Compartiste un momento de juego con tu hijo.'}
+              <p className="text-xs font-medium text-slate-600 mt-0.5 leading-snug">
+                {currentSkill?.title || 'Conecta y juega'} · {currentHabit.title}
               </p>
             </div>
           </div>
 
-          {/* Tarjeta 1: Lo que hiciste bien */}
-          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex gap-3.5 items-start">
-            <div className="w-10 h-10 rounded-full bg-[#E0F7F6] text-[#00A896] flex items-center justify-center flex-shrink-0 mt-0.5">
-              {isSeConstante ? (
-                <span className="text-xl">🔁</span>
-              ) : isEnsenaQueHacer ? (
-                <span className="text-xl">🔄</span>
-              ) : isPonLimites ? (
-                <span className="text-xl">🛑</span>
-              ) : isAnticipate ? (
-                <span className="text-xl">🔮</span>
-              ) : isPractiquenJuntos ? (
-                <span className="text-xl">🎭</span>
-              ) : isDaEjemplo ? (
-                <span className="text-xl">👀</span>
-              ) : isHablaClaro ? (
-                <span className="text-xl">🗣️</span>
-              ) : isMotiva ? (
-                <span className="text-xl">⭐</span>
-              ) : (
-                <img src="/conecta/sprout_logo.png" alt="Icono" className="w-5 h-5 object-contain" />
+          {!showThreeCards ? (
+            <div className="bg-white rounded-3xl p-5 border border-slate-100 shadow-xs flex flex-col gap-3">
+              <p className="text-sm font-medium text-slate-700 leading-relaxed whitespace-pre-line">
+                {evaluationResult.message || 'Hoy no pudiste realizar la actividad. Puedes intentarlo en otro momento.'}
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Tarjeta 1: Lo que hiciste bien */}
+              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex gap-3.5 items-start">
+                <div className="w-10 h-10 rounded-full bg-[#E0F7F6] text-[#00A896] flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <CheckCircle2 className="w-5 h-5" strokeWidth={2.5} />
+                </div>
+                <div className="flex flex-col flex-1 min-w-0">
+                  <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
+                    Lo que hiciste bien
+                  </h3>
+                  <div className="max-h-48 overflow-y-auto pr-1">
+                    <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed whitespace-pre-line">
+                      {evaluationResult.bien}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tarjeta 2: Tu recomendación */}
+              <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex gap-3.5 items-start">
+                <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Lightbulb className="w-5 h-5" strokeWidth={2.5} />
+                </div>
+                <div className="flex flex-col flex-1 min-w-0">
+                  <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
+                    Tu recomendación
+                  </h3>
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed whitespace-pre-line">
+                    {evaluationResult.recomendacion}
+                  </p>
+                </div>
+              </div>
+
+              {/* Tarjeta 3: Tu próximo reto */}
+              <div className="bg-amber-50/60 rounded-3xl p-4 border border-amber-200/70 shadow-xs flex gap-3.5 items-start">
+                <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
+                  <Flag className="w-5 h-5" strokeWidth={2.5} />
+                </div>
+                <div className="flex flex-col flex-1 min-w-0">
+                  <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
+                    Tu próximo reto
+                  </h3>
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed whitespace-pre-line">
+                    {evaluationResult.reto}
+                  </p>
+                </div>
+              </div>
+
+              {/* Bloque opcional: Ayuda correctiva por dificultad reiterada (H2 Elogia) */}
+              {evaluationResult.correctiveHelp && (
+                <div className="bg-indigo-50/70 rounded-3xl p-4 border border-indigo-200/80 shadow-xs flex flex-col gap-2">
+                  <h3 className="text-sm font-black text-[#0F2942] tracking-tight">
+                    {evaluationResult.correctiveHelp.title || 'Un consejo para tu próxima práctica'}
+                  </h3>
+                  <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+                    {evaluationResult.correctiveHelp.text}
+                  </p>
+                  {onReviewSkill && (
+                    <button
+                      onClick={() => onReviewSkill(evaluationResult.correctiveHelp.reviewSkillId || skillId, evaluationResult.correctiveHelp.reviewStep ?? 3)}
+                      className="self-start text-xs font-extrabold text-[#00A896] hover:underline cursor-pointer mt-1"
+                    >
+                      {evaluationResult.correctiveHelp.ctaLabel || 'Repasa cómo hacerlo'}
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
-            <div className="flex flex-col flex-1">
-              <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
-                Lo que hiciste bien
-              </h3>
-              <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                {evaluationResult.bien}
-              </p>
-            </div>
-          </div>
-
-          {/* Tarjeta 2: Tu recomendación */}
-          <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex gap-3.5 items-start">
-            <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <Lightbulb className="w-5 h-5" strokeWidth={2.5} />
-            </div>
-            <div className="flex flex-col flex-1">
-              <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
-                Tu recomendación
-              </h3>
-              <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                {evaluationResult.recomendacion}
-              </p>
-            </div>
-          </div>
-
-          {/* Tarjeta 3: Tu próximo reto */}
-          <div className="bg-amber-50/60 rounded-3xl p-4 border border-amber-200/70 shadow-xs flex gap-3.5 items-start">
-            <div className="w-10 h-10 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center flex-shrink-0 mt-0.5">
-              <Flag className="w-5 h-5" strokeWidth={2.5} />
-            </div>
-            <div className="flex flex-col flex-1">
-              <h3 className="text-sm font-black text-[#0F2942] tracking-tight mb-1">
-                Tu próximo reto
-              </h3>
-              <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
-                {evaluationResult.reto}
-              </p>
-            </div>
-          </div>
+            </>
+          )}
 
           {/* Botones de acción */}
           <div className="flex flex-col gap-2.5 mt-2">
-            <button
-              onClick={() => {
-                if (evaluationResult?.reto) {
-                  savePlanHabit({
-                    id: 'reto_' + Date.now(),
-                    habitKey: 'reto_' + (skillId || 'conecta') + '_' + Date.now(),
-                    skillId: skillId || 'conecta',
-                    skillTitle: isHablaClaro ? 'Habla claro' : 'Conecta y juega',
-                    title: 'Reto: ' + (evaluationResult.reto.length > 40 ? evaluationResult.reto.slice(0, 40) + '...' : evaluationResult.reto),
-                    description: evaluationResult.reto,
-                    duration: '2 minutos',
-                    timeOfDay: currentHabit?.timeOfDay || 'Tarde',
-                    status: 'Pendiente',
-                    icon: isHablaClaro ? '/habla_claro/card_una_instruccion.png' : '/conecta/icon_blocks.png'
-                  });
-                }
-                onComplete();
-              }}
-              className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-            >
-              <span>Añadir siguiente reto a Mi plan</span>
-              <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
-            </button>
-
-            <button
-              onClick={onBack}
-              className="w-full text-slate-600 hover:text-slate-900 font-bold text-sm py-3 text-center transition-colors cursor-pointer"
-            >
-              Volver a mis habilidades
-            </button>
+            {isHoyNoResult ? (
+              <>
+                {!showReschedulePicker ? (
+                  <>
+                    <button
+                      onClick={() => setShowReschedulePicker(true)}
+                      className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-5 h-5" strokeWidth={2.5} />
+                      <span>Reprogramar práctica</span>
+                    </button>
+                    <button
+                      onClick={() => (onGoToPlan || onComplete)?.()}
+                      className="w-full text-slate-600 hover:text-slate-900 font-bold text-sm py-3 text-center transition-colors cursor-pointer"
+                    >
+                      Volver a Mi plan
+                    </button>
+                  </>
+                ) : (
+                  <div className="bg-white rounded-3xl p-4 border border-slate-200 flex flex-col gap-3 animate-fadeIn">
+                    <span className="text-xs font-extrabold text-[#0F2942]">
+                      Elige el nuevo momento para practicar:
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'manana', label: 'Mañana' },
+                        { id: 'tarde', label: 'Tarde' },
+                        { id: 'noche', label: 'Noche' },
+                        { id: 'despues', label: 'Elegir después' }
+                      ].map(m => (
+                        <button
+                          key={m.id}
+                          onClick={() => setNewRescheduleMoment(m.id)}
+                          className={`py-2.5 px-3 text-xs font-bold rounded-xl border text-center transition-all cursor-pointer ${
+                            newRescheduleMoment === m.id
+                              ? 'bg-[#EBF7F5] border-[#00A896] text-[#00A896]'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {m.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={handleConfirmReschedule}
+                        className="flex-1 bg-[#00A896] hover:bg-[#009282] text-white font-extrabold text-xs py-3 rounded-full transition-all cursor-pointer"
+                      >
+                        Guardar en Mi plan
+                      </button>
+                      <button
+                        onClick={() => setShowReschedulePicker(false)}
+                        className="px-4 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs rounded-full cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => (onGoToProgress || onComplete)?.(skillId)}
+                  className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                >
+                  <span>Continuar</span>
+                  <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
+                </button>
+                <button
+                  onClick={() => (onGoToPlan || onBack)?.()}
+                  className="w-full text-slate-600 hover:text-slate-900 font-bold text-sm py-3 text-center transition-colors cursor-pointer"
+                >
+                  Volver a Mi plan
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -558,14 +742,14 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-white border border-amber-200 p-2 flex items-center justify-center flex-shrink-0">
               <img 
-                src={isSeConstante ? "/se_constante/tab_dormir.png" : isEnsenaQueHacer ? "/ensena_que_hacer/tab_correr.png" : isPonLimites ? "/pon_limites/tab_dulce.png" : isAnticipate ? "/anticipate/tab_juguetes.png" : isPractiquenJuntos ? "/practiquen_juntos/tab_lonchera.png" : isDaEjemplo ? "/da_ejemplo/tab_prisa.png" : isHablaClaro ? "/habla_claro/card_una_a_la_vez.png" : isMotiva ? "/motiva/tab_vestirse.png" : "/conecta/icon_blocks.png"} 
+                src={currentHabit.icon || (isElogia ? "/elogia/tab_juguetes.png" : isSeConstante ? "/se_constante/tab_dormir.png" : isEnsenaQueHacer ? "/ensena_que_hacer/tab_correr.png" : isPonLimites ? "/pon_limites/tab_dulce.png" : isAnticipate ? "/anticipate/tab_juguetes.png" : isPractiquenJuntos ? "/practiquen_juntos/tab_lonchera.png" : isDaEjemplo ? "/da_ejemplo/tab_prisa.png" : isHablaClaro ? "/habla_claro/card_una_a_la_vez.png" : isMotiva ? "/motiva/tab_vestirse.png" : "/conecta/icon_blocks.png")} 
                 alt="Icono" 
                 className="w-full h-full object-contain" 
               />
             </div>
             <div className="flex flex-col">
               <span className="text-[10px] font-extrabold uppercase text-amber-700">
-                {isSeConstante ? 'Sé constante' : isEnsenaQueHacer ? 'Enseña qué hacer' : isPonLimites ? 'Pon límites' : isAnticipate ? 'Anticípate' : isPractiquenJuntos ? 'Practiquen juntos' : isDaEjemplo ? 'Da ejemplo' : isHablaClaro ? 'Habla claro' : isMotiva ? 'Motiva' : 'Conecta y juega'}
+                {currentSkill?.title || 'Conecta y juega'}
               </span>
               <h2 className="text-base font-black text-[#0F2942]">
                 {currentHabit.title}
@@ -579,11 +763,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
           <div className="grid grid-cols-2 gap-2 pt-2 border-t border-amber-200/50 text-xs">
             <div className="flex items-center gap-2">
               <Clock className="w-3.5 h-3.5 text-slate-500" />
-              <span className="font-semibold text-slate-700">Duración: 2 o 5 min</span>
+              <span className="font-semibold text-slate-700">Duración: {currentHabit.duration || '5 minutos'}</span>
             </div>
             <div className="flex items-center gap-2">
               <Sun className="w-3.5 h-3.5 text-amber-600" />
-              <span className="font-semibold text-slate-700">Momento: Tarde</span>
+              <span className="font-semibold text-slate-700">Momento: {currentHabit.timeOfDay || 'Elegir después'}</span>
             </div>
           </div>
         </div>
@@ -595,7 +779,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
               1
             </span>
             <h3 className="text-sm font-extrabold text-[#0F2942]">
-              {isElogia ? '¿Pudiste realizar la actividad que elegiste?' : isSeConstante ? '¿Mantuviste la misma regla acordada hoy?' : isEnsenaQueHacer ? '¿Pudiste cambiar un "NO" por una acción positiva?' : isPonLimites ? '¿Pudiste practicar un límite claro con tu hijo?' : isAnticipate ? '¿Pudiste realizar la práctica?' : isPractiquenJuntos ? '¿Pudiste realizar la práctica?' : isDaEjemplo ? '¿Pudiste practicar cómo mostrarle una conducta a tu hijo?' : isMotiva ? '¿Pudiste realizar la práctica?' : isHablaClaro ? '¿Pudiste realizar la práctica?' : '¿Pudiste compartir un momento de juego?'}
+              {isElogia ? '¿Pudiste realizar la actividad que elegiste?' : isSeConstante ? '¿Pudiste realizar tu última práctica de CRECER?' : isEnsenaQueHacer ? '¿Pudiste realizar la práctica?' : isPonLimites ? '¿Pudiste practicar un límite claro con tu hijo?' : isAnticipate ? '¿Pudiste realizar la práctica?' : isPractiquenJuntos ? '¿Pudiste realizar la práctica?' : isDaEjemplo ? '¿Pudiste practicar cómo mostrarle una conducta a tu hijo?' : isMotiva ? '¿Pudiste realizar la práctica?' : isHablaClaro ? '¿Pudiste practicar una instrucción clara con tu hijo?' : '¿Pudiste compartir un momento de juego?'}
             </h3>
           </div>
 
@@ -622,7 +806,54 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
             </button>
 
             <button
-              onClick={() => setPudoJugar('hoy_no')}
+              onClick={() => {
+                setPudoJugar('hoy_no');
+                setDejoElegir(null);
+                setAcompanoSinDirigir(null);
+                setParticipacion([]);
+                setDificultad(null);
+                setP2aElogia(null);
+                setP2bElogia(null);
+                setOportunidadElogio(null);
+                setComoElogio([]);
+                setDificultadElogia(null);
+                setSeAcerco(null);
+                setUnaSolaCosa(null);
+                setAccionesHablaClaro([]);
+                setDificultadHabla(null);
+                setPreparasteSituacion(null);
+                setAvisasteQuePasaria(null);
+                setAccionesAnticipate([]);
+                setDificultadAnticipate(null);
+                setPasoConcreto(null);
+                setOportunidadIntentar(null);
+                setHerramientasDaEjemplo([]);
+                setDificultadDaEjemplo(null);
+                setComenzoPasoPosible(null);
+                setReconocioAvances(null);
+                setAccionesMotiva([]);
+                setDificultadMotiva(null);
+                setMotivaInconsistencyError('');
+                setAjustoAyuda(null);
+                setDioTiempoIntentar(null);
+                setAccionesPractiquenJuntos([]);
+                setDificultadPractiquenJuntos(null);
+                setPractiquenJuntosInconsistencyError('');
+                setEligioAlternativa(null);
+                setOportunidadAlternativa(null);
+                setAccionesEnsenaQueHacer([]);
+                setDificultadEnsenaQueHacer(null);
+                setLimiteClaro(null);
+                setMantuvoSinCeder(null);
+                setAccionesPonLimites([]);
+                setDificultadPonLimites(null);
+                setPonLimitesInconsistencyError('');
+                setEligioEstrategias(null);
+                setMantuvoAjusto(null);
+                setAccionesSeConstante([]);
+                setDificultadSeConstante(null);
+                setFormError('');
+              }}
               className={`p-3 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                 pudoJugar === 'hoy_no'
                   ? 'bg-rose-50 border-rose-400 shadow-xs'
@@ -644,77 +875,19 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
           </div>
         </div>
 
-        {/* Si respondió 'hoy_no' (según especificación del documento) */}
+        {/* Si respondió 'hoy_no': registrar no realización y pasar a Escenario 7 */}
         {pudoJugar === 'hoy_no' && (
-          <div className="bg-rose-50 rounded-3xl p-5 border border-rose-200 flex flex-col gap-3.5 animate-fadeIn">
-            <div className="flex flex-col gap-1">
-              <h4 className="text-sm font-black text-rose-900">
-                No te preocupes. Puedes intentarlo en otro momento.
-              </h4>
-              <p className="text-xs font-bold text-rose-700">
-                ¿Qué quieres hacer?
-              </p>
-            </div>
-
-            {!showReschedulePicker ? (
-              <div className="flex flex-col gap-2 pt-1">
-                <button
-                  onClick={() => setShowReschedulePicker(true)}
-                  className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-xs py-3.5 px-4 rounded-2xl transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Reprogramar práctica</span>
-                </button>
-
-                <button
-                  onClick={onBack}
-                  className="w-full bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-extrabold text-xs py-3 px-4 rounded-2xl transition-all cursor-pointer"
-                >
-                  <span>Guardar y salir</span>
-                </button>
-              </div>
-            ) : (
-              <div className="bg-white rounded-2xl p-3.5 border border-rose-200 flex flex-col gap-2.5 animate-fadeIn">
-                <span className="text-xs font-extrabold text-[#0F2942]">
-                  Elige el nuevo momento para practicar:
-                </span>
-                <div className="grid grid-cols-4 gap-1.5">
-                  {[
-                    { id: 'manana', label: 'Mañana' },
-                    { id: 'tarde', label: 'Tarde' },
-                    { id: 'noche', label: 'Noche' },
-                    { id: 'despues', label: 'Después' }
-                  ].map(m => (
-                    <button
-                      key={m.id}
-                      onClick={() => setNewRescheduleMoment(m.id)}
-                      className={`py-2 px-1 text-[11px] font-bold rounded-xl border text-center transition-all cursor-pointer ${
-                        newRescheduleMoment === m.id
-                          ? 'bg-[#EBF7F5] border-[#00A896] text-[#00A896]'
-                          : 'bg-slate-50 border-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="flex gap-2 mt-1">
-                  <button
-                    onClick={handleConfirmReschedule}
-                    className="flex-1 bg-[#00A896] hover:bg-[#009282] text-white font-extrabold text-xs py-2.5 rounded-xl transition-all cursor-pointer"
-                  >
-                    Guardar reprogramación
-                  </button>
-                  <button
-                    onClick={() => setShowReschedulePicker(false)}
-                    className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold text-xs rounded-xl cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-              </div>
-            )}
+          <div className="bg-slate-100/80 rounded-3xl p-5 border border-slate-200 flex flex-col gap-3.5 animate-fadeIn">
+            <p className="text-xs sm:text-sm font-medium text-slate-700 leading-relaxed">
+              No pasa nada si hoy no fue posible realizar la práctica. Al guardar, quedará registrada como no realizada y podrás reprogramarla cuando te resulte más cómodo.
+            </p>
+            <button
+              onClick={handleSubmit}
+              className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-sm py-3.5 px-5 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+            >
+              <span>Guardar práctica</span>
+              <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+            </button>
           </div>
         )}
 
@@ -818,7 +991,12 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setOportunidadElogio(item.id)}
+                        onClick={() => {
+                          setOportunidadElogio(item.id);
+                          if (item.id !== 'elogio') setComoElogio([]);
+                          setDificultadElogia(null);
+                          setFormError('');
+                        }}
                         className={`p-2.5 rounded-2xl border text-center flex items-center justify-center transition-all cursor-pointer ${
                           oportunidadElogio === item.id
                             ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
@@ -890,11 +1068,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
 
                   <div className="grid grid-cols-2 gap-2 mt-1">
                     {(oportunidadElogio === 'elogio' ? [
+                      { id: 'habilidad_anterior', label: 'Aplicar lo aprendido anteriormente.' },
                       { id: 'especificidad', label: 'Decir exactamente qué hizo bien.' },
-                      { id: 'inmediato', label: 'Elogiar enseguida.' },
+                      { id: 'inmediatez', label: 'Elogiar enseguida.' },
                       { id: 'entusiasmo', label: 'Mostrar entusiasmo o aprobación.' },
                       { id: 'oportunidades', label: 'Encontrar oportunidades para elogiar.' },
-                      { id: 'habilidad_anterior', label: 'Aplicar lo aprendido anteriormente.' },
                       { id: 'nada', label: 'Nada en particular.' }
                     ] : [
                       { id: 'habilidad_anterior', label: 'Aplicar lo aprendido anteriormente.' },
@@ -1060,8 +1238,8 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     {[
                       { id: 'acercarme', title: 'Acercarme', desc: 'Ponerme a su nivel físico.' },
                       { id: 'hablar_con_calma', title: 'Hablar con calma', desc: 'No subir el volumen.' },
-                      { id: 'dar_instruccion_concreta', title: 'Instrucción concreta', desc: 'Pedir una acción observable.' },
-                      { id: 'esperar_respuesta', title: 'Esperar respuesta', desc: 'Pausar sin repetir de inmediato.' },
+                      { id: 'dar_instruccion_concreta', title: 'Dar una instrucción concreta', desc: 'Pedir una acción observable.' },
+                      { id: 'esperar_respuesta', title: 'Esperar su respuesta', desc: 'Pausar sin repetir de inmediato.' },
                       { id: 'nada', title: 'Nada en particular', desc: 'Todo fluyó bien.' }
                     ].map((item) => {
                       const isSelected = dificultadHabla === item.id;
@@ -1136,7 +1314,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                       { id: 'si', title: 'Sí', desc: 'Valoré y describí el avance en el momento.' },
                       { id: 'a_veces', title: 'A veces', desc: 'Lo reconocí después o me costó notar el momento.' },
                       { id: 'me_costo', title: 'Me costó', desc: 'Esperé a que terminara toda la tarea.' },
-                      { id: 'no_hubo_avance', title: 'No hubo un avance', desc: 'Todavía no consiguió realizar el paso propuesto.' }
+                      { id: 'no_hubo_avance', title: 'No hubo un avance que reconocer', desc: 'Todavía no consiguió realizar el paso propuesto.' }
                     ].map((item) => (
                       <button
                         key={item.id}
@@ -1158,7 +1336,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   </div>
                 </div>
 
-                {/* Pregunta 4 (Motiva): ¿Qué hiciste durante la práctica? (multiselección) */}
+                {/* Pregunta 4 (Motiva): ¿Qué hiciste durante esta misma situación? (multiselección 0-7) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1166,19 +1344,23 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                         4
                       </span>
                       <h3 className="text-sm font-extrabold text-[#0F2942]">
-                        ¿Qué hiciste durante la práctica?
+                        ¿Qué hiciste durante esta misma situación?
                       </h3>
                     </div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                       Opcional
                     </span>
                   </div>
+                  <p className="text-[11px] text-slate-500 -mt-1">
+                    Marca solo lo que realmente hiciste; puedes no marcar ninguna.
+                  </p>
 
                   <div className="space-y-1.5 mt-1">
                     {[
                       { id: 'preparar_necesario', label: 'Preparé lo necesario antes de comenzar' },
                       { id: 'instruccion_clara', label: 'Di una instrucción clara y concreta' },
-                      { id: 'mostre_ayude', label: 'Le mostré cómo hacerlo o lo ayudé a comenzar' },
+                      { id: 'mostre_primer_paso', label: 'Mostré cómo realizar el primer paso' },
+                      { id: 'ofreci_ayuda', label: 'Ofrecí ayuda para comenzar' },
                       { id: 'oportunidad_intentar', label: 'Le di oportunidad de intentar el paso' },
                       { id: 'reconoci_avances', label: 'Reconocí los avances que consiguió' },
                       { id: 'segui_iniciativa', label: 'Seguí su iniciativa durante el juego, cuando fue pertinente' }
@@ -1198,7 +1380,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <div className={`w-5 h-5 rounded-md border flex items-center justify-center transition-all ${
+                          <div className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-all ${
                             isChecked ? 'bg-[#00A896] border-[#00A896] text-white' : 'border-slate-300 bg-white'
                           }`}>
                             {isChecked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -1225,11 +1407,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
 
                   <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'nada', title: 'Nada en particular', desc: 'Todo fluyó bien.' },
                       { id: 'elegir_paso', title: 'Elegir un paso posible', desc: 'Dividir la actividad en un paso alcanzable.' },
                       { id: 'dar_ayuda', title: 'Dar la ayuda necesaria', desc: 'Ayudar sin resolverlo todo por él.' },
-                      { id: 'reconocer_avance', title: 'Reconocer el avance', desc: 'Notar y celebrar el pequeño logro.' },
-                      { id: 'no_exigir', title: 'No exigir demasiado', desc: 'Evitar pedir toda la tarea de una vez.' }
+                      { id: 'reconocer_avance', title: 'Reconocer el avance', desc: 'Notar y describir el pequeño avance.' },
+                      { id: 'no_exigir', title: 'No exigir demasiado', desc: 'Evitar pedir toda la tarea de una vez.' },
+                      { id: 'nada', title: 'Nada en particular', desc: 'No identifiqué una dificultad principal.' }
                     ].map((item) => {
                       const isSelected = dificultadMotiva === item.id;
                       return (
@@ -1313,7 +1495,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                       { id: 'si', title: 'Sí', desc: 'Esperé y le di espacio para participar.' },
                       { id: 'a_veces', title: 'A veces', desc: 'Terminé haciendo casi todo por él.' },
                       { id: 'me_costo', title: 'Me costó', desc: 'Hice toda la tarea para terminar rápido.' },
-                      { id: 'no_hubo_oportunidad', title: 'No hubo oportunidad', desc: 'No se dieron las condiciones para probar.' }
+                      { id: 'no_hubo_oportunidad', title: 'No hubo una oportunidad adecuada', desc: 'No se dieron las condiciones para probar.' }
                     ].map((item) => (
                       <button
                         key={item.id}
@@ -1340,7 +1522,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                         4
                       </span>
                       <h3 className="text-sm font-extrabold text-[#0F2942]">
-                        ¿Qué herramientas utilizaste?
+                        ¿Qué herramientas de CRECER utilizaste durante esta situación?
                       </h3>
                     </div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
@@ -1348,16 +1530,16 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 -mt-1">
-                    Marca las herramientas aplicadas (opcional, 0 a 5):
+                    Selección múltiple opcional (0 a 5 opciones):
                   </p>
 
                   <div className="space-y-1.5 mt-1">
                     {[
-                      { id: 'A', title: 'Seguí su iniciativa', desc: 'Durante un momento de interacción o juego.' },
-                      { id: 'B', title: 'Reconocí con elogio específico', desc: 'Una conducta o un intento adecuado.' },
-                      { id: 'C', title: 'Di una instrucción breve', desc: 'Instrucción breve y concreta.' },
-                      { id: 'D', title: 'Preparé el ambiente', desc: 'O anticipé lo que iba a pasar.' },
-                      { id: 'E', title: 'Mostré cómo hacerlo', desc: 'Modelé cómo realizar una acción sencilla.' }
+                      { id: 'A', title: 'Seguí su iniciativa durante un momento de interacción o juego.' },
+                      { id: 'B', title: 'Reconocí con un elogio específico una conducta o un intento adecuado.' },
+                      { id: 'C', title: 'Di una instrucción breve y concreta.' },
+                      { id: 'D', title: 'Preparé el ambiente o anticipé lo que iba a pasar.' },
+                      { id: 'E', title: 'Mostré cómo realizar una acción sencilla.' }
                     ].map((item) => {
                       const isSelected = herramientasDaEjemplo.includes(item.id);
                       return (
@@ -1377,8 +1559,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                             {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-xs font-black text-[#0F2942] leading-tight">{item.title}</span>
-                            <span className="text-[10px] text-slate-500 leading-tight mt-0.5">{item.desc}</span>
+                            <span className="text-xs font-bold text-[#0F2942] leading-snug">{item.title}</span>
                           </div>
                         </button>
                       );
@@ -1399,11 +1580,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
                     {[
-                      { id: 'mostrar_solo_un_paso', title: 'Mostrar solo un paso', desc: 'No sobrecargar con muchos pasos.' },
-                      { id: 'darle_tiempo_intentar', title: 'Dar tiempo para intentar', desc: 'Esperar sin hacer todo por él.' },
-                      { id: 'reconocer_su_intento', title: 'Reconocer su intento', desc: 'Elogiar sin exigir perfección.' },
-                      { id: 'adaptar_el_ejemplo', title: 'Adaptar el ejemplo', desc: 'Simplificarlo cuando fue necesario.' },
-                      { id: 'nada', title: 'Nada en particular', desc: 'La práctica fluyó adecuadamente.' }
+                      { id: 'mostrar_solo_un_paso', title: 'Mostrar solo un paso' },
+                      { id: 'darle_tiempo_intentar', title: 'Darle tiempo para intentar' },
+                      { id: 'reconocer_su_intento', title: 'Reconocer su intento' },
+                      { id: 'adaptar_el_ejemplo', title: 'Adaptar el ejemplo cuando fue necesario' },
+                      { id: 'nada', title: 'Nada en particular' }
                     ].map((item) => {
                       const isSelected = dificultadDaEjemplo === item.id;
                       return (
@@ -1411,14 +1592,13 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                           key={item.id}
                           type="button"
                           onClick={() => setDificultadDaEjemplo(item.id)}
-                          className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                          className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
                             isSelected 
                               ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' 
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                          <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                          <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
@@ -1443,33 +1623,33 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   </div>
                 )}
 
-                {/* Pregunta 2 (Practiquen Juntos): ¿Mostraste cómo hacerlo cuando tu hijo lo necesitó? */}
+                {/* Pregunta 2 (Practiquemos juntos): ¿Pudiste ajustar la ayuda a lo que tu hijo necesitaba? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       2
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Mostraste cómo hacerlo cuando tu hijo lo necesitó?
+                      ¿Pudiste ajustar la ayuda a lo que tu hijo necesitaba?
                     </h3>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'si', title: 'Sí', desc: 'Mostré el paso cuando hizo falta.' },
-                      { id: 'a_veces', title: 'A veces', desc: 'Me costó saber cuándo mostrar.' },
-                      { id: 'me_costo', title: 'Me costó', desc: 'No alcancé a mostrar el paso.' },
-                      { id: 'no_necesito_demostracion', title: 'No necesitó demostración', desc: 'Pudo empezar sin que le mostrara.' }
+                      { id: 'si', title: 'Sí', desc: 'Ofrecí solo la ayuda necesaria.' },
+                      { id: 'a_veces', title: 'A veces', desc: 'Por momentos ayudé de más o de menos.' },
+                      { id: 'me_costo', title: 'Me costó', desc: 'Fue difícil graduar cuánto apoyo dar.' },
+                      { id: 'no_necesito_ayuda', title: 'No necesitó ayuda', desc: 'En esta ocasión no fue necesario dar ni retirar apoyo.' }
                     ].map((item) => (
                       <button
                         key={item.id}
                         type="button"
                         onClick={() => {
-                          setMostroComo(item.id);
+                          setAjustoAyuda(item.id);
                           setPractiquenJuntosInconsistencyError('');
                         }}
                         className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          mostroComo === item.id
+                          ajustoAyuda === item.id
                             ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
@@ -1481,7 +1661,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   </div>
                 </div>
 
-                {/* Pregunta 3 (Practiquen Juntos): ¿Le diste tiempo y oportunidad de intentar la acción? */}
+                {/* Pregunta 3 (Practiquemos juntos): ¿Le diste tiempo y oportunidad de intentar la acción? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
@@ -1515,7 +1695,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   </div>
                 </div>
 
-                {/* Pregunta 4 (Practiquen Juntos): ¿Qué hiciste durante la práctica? (multiselección 0-8) */}
+                {/* Pregunta 4 (Practiquemos juntos): ¿Qué hiciste durante la práctica? (multiselección 0-9) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1531,19 +1711,20 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 -mt-1">
-                    Marca las acciones que aplicaste (0 a 8):
+                    Puedes marcar varias (0 a 9 opciones):
                   </p>
 
-                  <div className="grid grid-cols-2 gap-2 mt-1">
+                  <div className="grid grid-cols-1 gap-1.5 mt-1">
                     {[
-                      { id: 'preparar_necesario', title: 'Preparé lo necesario', desc: 'Dejé el espacio y materiales listos.' },
-                      { id: 'instruccion_clara', title: 'Di una instrucción clara', desc: 'Pedí una sola acción comprensible.' },
-                      { id: 'mostre_como', title: 'Mostré cómo hacerlo', desc: 'Modelé el paso inicial brevemente.' },
-                      { id: 'tiempo_intentar', title: 'Le di tiempo para intentar', desc: 'Esperé a que participara.' },
-                      { id: 'ajuste_ayuda', title: 'Ajusté la ayuda a lo que necesitaba', desc: 'Apoyé solo en la parte difícil.' },
-                      { id: 'reduje_ayuda', title: 'Reduje una ayuda cuando pudo avanzar', desc: 'Retiré apoyo al ver progreso.' },
-                      { id: 'reconoci_esfuerzo', title: 'Reconocí su esfuerzo o avance', desc: 'Elogié de inmediato su logro.' },
-                      { id: 'segui_iniciativa', title: 'Seguí su iniciativa durante el juego', desc: 'Compartí el momento lúdico.' }
+                      { id: 'preparar_necesario', title: 'Preparé lo necesario' },
+                      { id: 'instruccion_clara', title: 'Di una instrucción clara' },
+                      { id: 'mostre_como', title: 'Mostré cómo hacerlo' },
+                      { id: 'tiempo_intentar', title: 'Le di tiempo para intentar' },
+                      { id: 'ajuste_ayuda', title: 'Ajusté la ayuda a lo que necesitaba' },
+                      { id: 'reduje_ayuda', title: 'Reduje una ayuda cuando pudo avanzar' },
+                      { id: 'reconoci_esfuerzo', title: 'Reconocí su esfuerzo o avance' },
+                      { id: 'segui_iniciativa', title: 'Seguí su iniciativa durante el juego' },
+                      { id: 'elegi_paso', title: 'Elegí un paso que podía intentar' }
                     ].map((item) => {
                       const isSelected = accionesPractiquenJuntos.includes(item.id);
                       return (
@@ -1554,28 +1735,25 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                             toggleAccionPractiquenJuntos(item.id);
                             setPractiquenJuntosInconsistencyError('');
                           }}
-                          className={`p-2.5 rounded-2xl border text-left flex items-start gap-2 transition-all cursor-pointer ${
+                          className={`p-2.5 rounded-2xl border text-left flex items-center gap-2.5 transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                          <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 ${
                             isSelected ? 'bg-[#00A896] border-[#00A896] text-white' : 'border-slate-300 bg-white'
                           }`}>
                             {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
                           </div>
-                          <div className="flex flex-col">
-                            <span className="text-xs font-black text-[#0F2942] leading-tight">{item.title}</span>
-                            <span className="text-[10px] text-slate-500 leading-tight mt-0.5">{item.desc}</span>
-                          </div>
+                          <span className="text-xs font-extrabold text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Pregunta 5 (Practiquen Juntos): ¿Qué fue lo más difícil? (única) */}
+                {/* Pregunta 5 (Practiquemos juntos): ¿Qué fue lo más difícil? (única) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
@@ -1588,11 +1766,11 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
                     {[
-                      { id: 'mostrar_como', title: 'Mostrarle cómo', desc: 'Cuando lo necesitaba.' },
-                      { id: 'dejar_intentar', title: 'Dejar que lo intentara', desc: 'Esperar su intento.' },
-                      { id: 'ajustar_ayuda', title: 'Ajustar la ayuda', desc: 'Solo en lo necesario.' },
-                      { id: 'reducir_ayuda', title: 'Reducir la ayuda', desc: 'Poco a poco.' },
-                      { id: 'nada', title: 'Nada en particular', desc: 'Fluyó adecuadamente.' }
+                      { id: 'mostrar_como', title: 'Mostrarle cómo cuando lo necesitaba' },
+                      { id: 'dejar_intentar', title: 'Dejar que lo intentara' },
+                      { id: 'ajustar_ayuda', title: 'Ajustar la ayuda' },
+                      { id: 'reducir_ayuda', title: 'Reducir la ayuda poco a poco' },
+                      { id: 'nada', title: 'Nada en particular' }
                     ].map((item) => {
                       const isSelected = dificultadPractiquenJuntos === item.id;
                       return (
@@ -1825,12 +2003,15 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                       { id: 'si', title: 'Sí', desc: 'Mantuve lo acordado con calma y respeto.' },
                       { id: 'a_veces', title: 'A veces', desc: 'Dudé o cambié la regla ante la insistencia.' },
                       { id: 'me_costo', title: 'Me costó', desc: 'Cedí solo para detener el llanto o queja.' },
-                      { id: 'no_hubo_protesta', title: 'No hubo protesta', desc: 'Colaboró sin quejas ni insistencia.' }
+                      { id: 'no_hubo_protesta', title: 'No hubo protesta', desc: 'No hubo queja ni insistencia en esta ocasión.' }
                     ].map((item) => (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => setMantuvoSinCeder(item.id)}
+                        onClick={() => {
+                          setMantuvoSinCeder(item.id);
+                          setPonLimitesInconsistencyError('');
+                        }}
                         className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
                           mantuvoSinCeder === item.id
                             ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
@@ -1844,7 +2025,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   </div>
                 </div>
 
-                {/* Pregunta 4 (Pon Límites): ¿Qué hiciste durante la práctica? (multiselección 0-9) */}
+                {/* Pregunta 4 (Pon Límites): ¿Qué hiciste durante la práctica? (A–I exactas 1:1 H1–H9) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -1860,20 +2041,20 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 -mt-1">
-                    Marca las acciones que aplicaste (0 a 9):
+                    Marca las acciones que aplicaste (0 a 9 opciones):
                   </p>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-1">
+                  <div className="space-y-1.5 mt-1">
                     {[
-                      { id: 'A', title: 'Seguí su iniciativa', desc: 'Durante un momento de juego.' },
-                      { id: 'B', title: 'Reconocí un intento adecuado', desc: 'Con un elogio específico.' },
-                      { id: 'C', title: 'Di una instrucción clara', desc: 'Clara y concreta.' },
-                      { id: 'D', title: 'Preparé el ambiente', desc: 'O anticipé lo que iba a pasar.' },
-                      { id: 'E', title: 'Propuse un paso alcanzable', desc: 'Dividí en un reto posible.' },
-                      { id: 'F', title: 'Mostré cómo hacerlo', desc: 'O ajusté mi ayuda.' },
-                      { id: 'G', title: 'Reconocí su emoción', desc: 'Acompañé lo que sentía.' },
-                      { id: 'H', title: 'Comuniqué un límite claro', desc: 'Y lo mantuve con respeto.' },
-                      { id: 'I', title: 'Detuve conducta insegura', desc: 'Y enseñé una alternativa.' }
+                      { id: 'A', title: 'Seguí su iniciativa durante un momento de juego.' },
+                      { id: 'B', title: 'Reconocí una conducta adecuada con un elogio específico.' },
+                      { id: 'C', title: 'Di una instrucción clara y concreta.' },
+                      { id: 'D', title: 'Preparé el ambiente o anticipé lo que iba a pasar.' },
+                      { id: 'E', title: 'Mostré cómo realizar la conducta.' },
+                      { id: 'F', title: 'Propuse un paso alcanzable.' },
+                      { id: 'G', title: 'Ajusté o reduje la ayuda mientras practicaba.' },
+                      { id: 'H', title: 'Enseñé una alternativa a la conducta problemática.' },
+                      { id: 'I', title: 'Comuniqué y mantuve un límite claro.' }
                     ].map((item) => {
                       const isSelected = accionesPonLimites.includes(item.id);
                       return (
@@ -1881,7 +2062,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                           key={item.id}
                           type="button"
                           onClick={() => toggleAccionPonLimites(item.id)}
-                          className={`p-2.5 rounded-2xl border text-left flex items-start gap-2 transition-all cursor-pointer ${
+                          className={`w-full p-2.5 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                               : 'bg-white border-slate-200 hover:border-slate-300'
@@ -1892,10 +2073,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                           }`}>
                             {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
                           </div>
-                          <div className="flex flex-col">
-                            <span className="text-xs font-black text-[#0F2942] leading-tight">{item.title}</span>
-                            <span className="text-[10px] text-slate-500 leading-tight mt-0.5">{item.desc}</span>
-                          </div>
+                          <span className="text-xs font-bold text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
@@ -1913,167 +2091,199 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                     </h3>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'calma', title: 'Mantener mi calma', desc: 'Conservar un tono sereno.' },
-                      { id: 'claridad', title: 'Expresar límite claro', desc: 'Pocas palabras.' },
-                      { id: 'sostener', title: 'Sostener ante protesta', desc: 'No ceder.' },
-                      { id: 'seguridad_alternativa', title: 'Detener y enseñar', desc: 'Frenar y dar alternativa.' },
-                      { id: 'nada', title: 'Nada en particular', desc: 'Fluyó adecuadamente.' }
+                      { id: 'calma', title: 'Mantener mi calma' },
+                      { id: 'claridad', title: 'Expresar un límite claro' },
+                      { id: 'sostener', title: 'Sostenerlo ante la protesta' },
+                      { id: 'seguridad_alternativa', title: 'Detener una conducta insegura y enseñar una alternativa' },
+                      { id: 'nada', title: 'Nada en particular' }
                     ].map((item) => {
                       const isSelected = dificultadPonLimites === item.id;
                       return (
                         <button
                           key={item.id}
                           type="button"
-                          onClick={() => setDificultadPonLimites(item.id)}
-                          className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                            isSelected 
-                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs' 
+                          onClick={() => {
+                            setDificultadPonLimites(item.id);
+                            setPonLimitesInconsistencyError('');
+                          }}
+                          className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                          <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                          <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
+
+                {/* Alerta de coherencia P3–P5 Pon límites */}
+                {ponLimitesInconsistencyError && (
+                  <div className="bg-amber-50 rounded-2xl p-3 border border-amber-300 text-amber-900 text-xs font-medium animate-fadeIn">
+                    {ponLimitesInconsistencyError}
+                  </div>
+                )}
               </>
             ) : isEnsenaQueHacer ? (
               <>
-                {/* Pregunta 2 (Enseña qué hacer): ¿Sustituiste el "No" por una indicación de acción positiva? */}
+                {/* Pregunta 2 (Enseña qué hacer): ¿Pudiste elegir una conducta adecuada para enseñarle en lugar de la problemática? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#10B981] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       2
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Sustituiste el "No" por una indicación positiva de acción?
+                      ¿Pudiste elegir una conducta adecuada para enseñarle en lugar de la problemática?
                     </h3>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'si', title: 'Sí, acción positiva', desc: 'Dije la acción que sí esperaba.' },
-                      { id: 'a_veces', title: 'Dije ambos', desc: 'Dije “no hagas eso, haz esto”.' },
-                      { id: 'solo_prohibi', title: 'Solo prohibí', desc: 'Salió el “¡No!” en automático.' }
+                      { id: 'si', title: 'Sí' },
+                      { id: 'a_veces', title: 'A veces' },
+                      { id: 'me_costo', title: 'Me costó' },
+                      { id: 'ya_tenia_alternativa', title: 'Ya tenía una alternativa elegida y volví a enseñársela' }
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setSustituyoNo(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          sustituyoNo === item.id
-                            ? 'bg-emerald-50 border-[#10B981] shadow-xs'
+                        type="button"
+                        onClick={() => setEligioAlternativa(item.id)}
+                        className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
+                          eligioAlternativa === item.id
+                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
-                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                        <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Pregunta 3 (Enseña qué hacer): ¿Nombraste la parte del cuerpo (manos, pies, voz)? */}
+                {/* Pregunta 3 (Enseña qué hacer): ¿Le diste oportunidad de intentar la conducta alternativa? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#10B981] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       3
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Nombraste qué hacer con las manos, pies o voz?
+                      ¿Le diste oportunidad de intentar la conducta alternativa?
                     </h3>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 mt-1">
                     {[
-                      { id: 'si', title: 'Sí, parte exacta', desc: 'Pies despacio, voz bajita.' },
-                      { id: 'orden_abstracta', title: 'Abstracto', desc: 'Dije “pórtate bien / sé educado”.' },
-                      { id: 'sin_detalle', title: 'Vago', desc: 'Solo dije “ten cuidado”.' }
+                      { id: 'si', title: 'Sí' },
+                      { id: 'a_veces', title: 'A veces' },
+                      { id: 'me_costo', title: 'Me costó' }
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setNombroCuerpo(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          nombroCuerpo === item.id
-                            ? 'bg-emerald-50 border-[#10B981] shadow-xs'
+                        type="button"
+                        onClick={() => setOportunidadAlternativa(item.id)}
+                        className={`p-2.5 rounded-2xl border text-center flex flex-col justify-center transition-all cursor-pointer ${
+                          oportunidadAlternativa === item.id
+                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Pregunta 4 (Enseña qué hacer): ¿Ofreciste una salida o canal seguro para su energía? */}
+                {/* Pregunta 4 (Enseña qué hacer): ¿Qué hiciste durante la práctica? (A1-A9 opcional) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#10B981] text-white text-xs font-black flex items-center justify-center">
-                      4
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
+                        4
+                      </span>
+                      <h3 className="text-sm font-extrabold text-[#0F2942]">
+                        ¿Qué hiciste durante la práctica?
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">
+                      Opcional
                     </span>
-                    <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Ofreciste un canal o salida segura para su energía?
-                    </h3>
                   </div>
+                  <p className="text-[11px] text-slate-500 -mt-1">
+                    Puedes marcar varias (0 a 9 opciones):
+                  </p>
 
-                  <div className="grid grid-cols-3 gap-2 mt-1">
+                  <div className="space-y-1.5 mt-1">
                     {[
-                      { id: 'si', title: 'Sí, canal seguro', desc: 'Encestar en cesta, saltar en cojín.' },
-                      { id: 'sin_alternativa', title: 'Sin opción', desc: 'Solo pedí que se quedara quieto.' },
-                      { id: 'no_necesario', title: 'No aplicaba', desc: 'Fue una instrucción simple.' }
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => setCanalSeguro(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          canalSeguro === item.id
-                            ? 'bg-emerald-50 border-[#10B981] shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
-                      </button>
-                    ))}
+                      { id: 'A1', label: 'Compartí un momento de juego siguiendo su iniciativa.' },
+                      { id: 'A2', label: 'Elogié una conducta adecuada o un intento observable.' },
+                      { id: 'A3', label: 'Utilicé una instrucción clara y concreta.' },
+                      { id: 'A4', label: 'Preparé el ambiente o los materiales.' },
+                      { id: 'A5', label: 'Le mostré cómo realizar la conducta.' },
+                      { id: 'A6', label: 'Elegí un primer paso alcanzable.' },
+                      { id: 'A7', label: 'Ajusté o reduje la ayuda según lo que necesitaba.' },
+                      { id: 'A8', label: 'Le enseñé qué podía hacer en lugar de la conducta problemática.' },
+                      { id: 'A9', label: 'Respondí de manera apropiada cuando intentó utilizar la alternativa.' }
+                    ].map((item) => {
+                      const isSelected = accionesEnsenaQueHacer.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleAccionEnsenaQueHacer(item.id)}
+                          className={`w-full p-2.5 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                            isSelected ? 'bg-[#00A896] border-[#00A896] text-white' : 'border-slate-300 bg-white'
+                          }`}>
+                            {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                          </div>
+                          <span className="text-xs font-bold text-[#0F2942] leading-snug">{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Pregunta 5 (Enseña qué hacer): ¿Qué fue lo más retador? */}
+                {/* Pregunta 5 (Enseña qué hacer): ¿Qué fue lo más difícil? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#10B981] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       5
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Qué fue lo más retador de enseñar qué hacer?
+                      ¿Qué fue lo más difícil?
                     </h3>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'ninguna', icon: Sparkles, title: 'Ninguna', desc: 'Fluyó en paz.' },
-                      { id: 'bombardeo_no', icon: AlertCircle, title: 'Frenar “No”', desc: 'Hábito.' },
-                      { id: 'discursos_largos', icon: Clock, title: 'Concreción', desc: 'Sin sermón.' },
-                      { id: 'prohibir_sin_canal', icon: Heart, title: 'Canal', desc: 'Opción útil.' }
+                      { id: 'elegir_alternativa', title: 'Elegir una alternativa' },
+                      { id: 'dar_oportunidad', title: 'Darle oportunidad de practicarla' },
+                      { id: 'ensenar_como', title: 'Enseñarle cómo hacerlo' },
+                      { id: 'reconocer_responder', title: 'Reconocer o responder a su utilización' },
+                      { id: 'nada', title: 'Nada en particular' }
                     ].map((item) => {
-                      const Icon = item.icon;
                       const isSelected = dificultadEnsenaQueHacer === item.id;
                       return (
                         <button
                           key={item.id}
+                          type="button"
                           onClick={() => setDificultadEnsenaQueHacer(item.id)}
-                          className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                            isSelected 
-                              ? 'bg-emerald-50 border-[#10B981] shadow-xs' 
+                          className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <Icon className={`w-5 h-5 ${isSelected ? 'text-[#10B981]' : 'text-slate-400'}`} />
-                          <span className="text-[10px] font-black text-[#0F2942] leading-tight">{item.title}</span>
+                          <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
@@ -2082,137 +2292,161 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
               </>
             ) : isSeConstante ? (
               <>
-                {/* Pregunta 2 (Sé Constante): ¿Mantuviste el mismo mensaje sin vacilar ni cambiar de opinión? */}
+                {/* Pregunta 2 (Sé constante): Durante esta práctica, ¿pudiste elegir las estrategias que necesitabas? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#0D9488] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       2
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Mantuviste el mismo mensaje sin vacilar ni cambiar de opinión?
+                      Durante esta práctica, ¿pudiste elegir las estrategias que necesitabas?
                     </h3>
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 mt-1">
                     {[
-                      { id: 'si', title: 'Mismo mensaje', desc: 'Fui predecible y claro.' },
-                      { id: 'a_veces', title: 'Dudé un poco', desc: 'Cambié según insistencia.' },
-                      { id: 'cambie_opinion', title: 'Cedí al final', desc: 'Terminé permitiéndolo.' }
+                      { id: 'si', title: 'Sí' },
+                      { id: 'a_veces', title: 'A veces' },
+                      { id: 'me_costo', title: 'Me costó' }
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setMismoMensaje(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          mismoMensaje === item.id
-                            ? 'bg-teal-50 border-[#0D9488] shadow-xs'
+                        type="button"
+                        onClick={() => setEligioEstrategias(item.id)}
+                        className={`p-2.5 rounded-2xl border text-center flex flex-col justify-center transition-all cursor-pointer ${
+                          eligioEstrategias === item.id
+                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Pregunta 3 (Sé Constante): ¿Lograste sostener la regla aun sintiendo cansancio o prisa? */}
+                {/* Pregunta 3 (Sé constante): Durante esta práctica, ¿pudiste mantener o ajustar las estrategias según la situación? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#0D9488] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       3
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Lograste sostener la regla aun sintiendo cansancio o prisa?
+                      Durante esta práctica, ¿pudiste mantener o ajustar las estrategias según la situación?
                     </h3>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'si', title: 'Sí, firme', desc: 'No cedí ante la fatiga.' },
-                      { id: 'cedi_cansancio', title: 'Cedí por fatiga', desc: 'Estaba agotado/a.' },
-                      { id: 'sin_cansancio', title: 'Día tranquilo', desc: 'No hubo fatiga extrema.' }
+                      { id: 'si', title: 'Sí' },
+                      { id: 'a_veces', title: 'A veces' },
+                      { id: 'me_costo', title: 'Me costó' },
+                      { id: 'no_necesario_ajustes', title: 'No fue necesario hacer ajustes' }
                     ].map((item) => (
                       <button
                         key={item.id}
-                        onClick={() => setAnticipoCansancio(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          anticipoCansancio === item.id
-                            ? 'bg-teal-50 border-[#0D9488] shadow-xs'
+                        type="button"
+                        onClick={() => setMantuvoAjusto(item.id)}
+                        className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
+                          mantuvoAjusto === item.id
+                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
-                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
+                        <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                       </button>
                     ))}
                   </div>
                 </div>
 
-                {/* Pregunta 4 (Sé Constante): ¿Combinaste firmeza con afecto (sin gritar ni frialdad)? */}
+                {/* Pregunta 4 (Sé constante): ¿Qué estrategias utilizaste durante la práctica? (A–J opcional) */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#0D9488] text-white text-xs font-black flex items-center justify-center">
-                      4
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
+                        4
+                      </span>
+                      <h3 className="text-sm font-extrabold text-[#0F2942]">
+                        ¿Qué estrategias utilizaste durante la práctica?
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">
+                      Opcional
                     </span>
-                    <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Combinaste firmeza con afecto (sin gritar ni frialdad)?
-                    </h3>
                   </div>
+                  <p className="text-[11px] text-slate-500 -mt-1">
+                    Selección múltiple opcional (0 a 10 opciones):
+                  </p>
 
-                  <div className="grid grid-cols-3 gap-2 mt-1">
+                  <div className="space-y-1.5 mt-1">
                     {[
-                      { id: 'si', title: 'Firme con amor', desc: 'Validación y cercanía serena.' },
-                      { id: 'con_enojo', title: 'Con enojo', desc: 'Se me escapó la impaciencia.' },
-                      { id: 'distante', title: 'Frialdad', desc: 'Me mostré distante.' }
-                    ].map((item) => (
-                      <button
-                        key={item.id}
-                        onClick={() => setAfectoFirmeza(item.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
-                          afectoFirmeza === item.id
-                            ? 'bg-teal-50 border-[#0D9488] shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-slate-300'
-                        }`}
-                      >
-                        <span className="text-xs font-black text-[#0F2942]">{item.title}</span>
-                        <span className="text-[10px] text-slate-500 leading-tight">{item.desc}</span>
-                      </button>
-                    ))}
+                      { id: 'A', label: 'Seguí su iniciativa durante un momento de juego.' },
+                      { id: 'B', label: 'Reconocí una conducta adecuada con un elogio específico.' },
+                      { id: 'C', label: 'Di una instrucción clara y concreta.' },
+                      { id: 'D', label: 'Preparé el ambiente o anticipé lo que iba a pasar.' },
+                      { id: 'E', label: 'Mostré cómo realizar una conducta.' },
+                      { id: 'F', label: 'Propuse un paso alcanzable.' },
+                      { id: 'G', label: 'Ajusté o reduje una ayuda durante la práctica.' },
+                      { id: 'H', label: 'Enseñé una alternativa a la conducta problemática.' },
+                      { id: 'I', label: 'Comuniqué y mantuve un límite claro.' },
+                      { id: 'J', label: 'Utilicé una estrategia aprendida y la adapté o retomé según lo que necesitaba la situación.' }
+                    ].map((item) => {
+                      const isSelected = accionesSeConstante.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleAccionSeConstante(item.id)}
+                          className={`w-full p-2.5 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
+                              : 'bg-white border-slate-200 hover:border-slate-300'
+                          }`}
+                        >
+                          <div className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 mt-0.5 ${
+                            isSelected ? 'bg-[#00A896] border-[#00A896] text-white' : 'border-slate-300 bg-white'
+                          }`}>
+                            {isSelected && <Check className="w-3 h-3" strokeWidth={3} />}
+                          </div>
+                          <span className="text-xs font-bold text-[#0F2942] leading-snug">{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
-                {/* Pregunta 5 (Sé Constante): ¿Qué fue lo más retador de mantener la constancia? */}
+                {/* Pregunta 5 (Sé constante): ¿Qué fue lo más difícil durante esta práctica? */}
                 <div className="bg-white rounded-3xl p-4 border border-slate-100 shadow-xs flex flex-col gap-2.5 animate-fadeIn">
                   <div className="flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-[#0D9488] text-white text-xs font-black flex items-center justify-center">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white text-xs font-black flex items-center justify-center">
                       5
                     </span>
                     <h3 className="text-sm font-extrabold text-[#0F2942]">
-                      ¿Qué fue lo más retador de mantener la constancia?
+                      ¿Qué fue lo más difícil durante esta práctica?
                     </h3>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-2 mt-1">
+                  <div className="grid grid-cols-2 gap-2 mt-1">
                     {[
-                      { id: 'ninguna', icon: Sparkles, title: 'Ninguna', desc: 'Fluyó en paz.' },
-                      { id: 'reglas_humor', icon: AlertCircle, title: 'El humor', desc: 'Mi paciencia.' },
-                      { id: 'ceder_agotamiento', icon: Clock, title: 'Cansancio', desc: 'Insistencia.' },
-                      { id: 'amenazas_sin_cumplir', icon: Heart, title: 'Cumplir', desc: 'Sin amenazas.' }
+                      { id: 'elegir_estrategias', title: 'Elegir qué estrategias utilizar' },
+                      { id: 'mantener_ajustar', title: 'Mantenerlas o ajustarlas según la situación' },
+                      { id: 'retomar_dificultad', title: 'Retomarlas después de una dificultad' },
+                      { id: 'otro_contexto', title: 'Utilizarlas en otro momento o contexto' },
+                      { id: 'nada', title: 'Nada en particular' }
                     ].map((item) => {
-                      const Icon = item.icon;
                       const isSelected = dificultadSeConstante === item.id;
                       return (
                         <button
                           key={item.id}
+                          type="button"
                           onClick={() => setDificultadSeConstante(item.id)}
-                          className={`p-2 rounded-2xl border text-center flex flex-col items-center gap-1 transition-all cursor-pointer ${
-                            isSelected 
-                              ? 'bg-teal-50 border-[#0D9488] shadow-xs' 
+                          className={`p-2.5 rounded-2xl border text-left flex flex-col justify-center transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                               : 'bg-white border-slate-200 hover:border-slate-300'
                           }`}
                         >
-                          <Icon className={`w-5 h-5 ${isSelected ? 'text-[#0D9488]' : 'text-slate-400'}`} />
-                          <span className="text-[10px] font-black text-[#0F2942] leading-tight">{item.title}</span>
+                          <span className="text-xs font-black text-[#0F2942] leading-snug">{item.title}</span>
                         </button>
                       );
                     })}
@@ -2301,7 +2535,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
                   <div className="grid grid-cols-4 gap-2 mt-1">
                     {[
                       { id: 'observe', icon: Eye, title: 'Observé', desc: 'Lo miré mientras jugaba.' },
-                      { id: 'comente', icon: MessageCircle, title: 'Comenté', desc: 'Hice comentarios sobre lo que hacía.' },
+                      { id: 'comente', icon: MessageCircle, title: 'Comenté lo que hacía', desc: 'Hice comentarios sobre lo que hacía.' },
                       { id: 'imite', icon: Copy, title: 'Lo imité', desc: 'Imité sus acciones o ideas.' },
                       { id: 'comparti', icon: Users, title: 'Compartí su actividad', desc: 'Me uní siguiendo su iniciativa.' }
                     ].map((item) => {
@@ -2338,7 +2572,7 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
 
                   <div className="grid grid-cols-4 gap-2 mt-1">
                     {[
-                      { id: 'no_instrucciones', icon: Ban, title: 'No dar instrucciones', desc: 'Me costó no dirigir.' },
+                      { id: 'no_instrucciones', icon: Ban, title: 'No darle instrucciones', desc: 'Me costó no dirigir.' },
                       { id: 'mantener_atencion', icon: Hourglass, title: 'Mantener mi atención', desc: 'Me distraje con otras cosas.' },
                       { id: 'seguir_iniciativa', icon: ArrowRight, title: 'Seguir su iniciativa', desc: 'Me costó seguir sus ideas.' },
                       { id: 'nada', icon: Sparkles, title: 'Nada en particular', desc: 'No fue difícil.' }
@@ -2365,29 +2599,18 @@ export default function RegisterPracticeScreen({ onBack, onComplete, skillId = '
               </>
             )}
 
-            {/* Comentarios adicionales opcionales */}
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-slate-600">
-                Comentarios adicionales (opcional)
-              </label>
-              <textarea
-                value={comentarios}
-                onChange={(e) => setComentarios(e.target.value.slice(0, 200))}
-                rows={2}
-                placeholder="Cuéntanos algo más si lo consideras importante..."
-                className="w-full p-3 rounded-2xl bg-white border border-slate-200 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#00A896] resize-none"
-              />
-              <span className="text-[10px] text-slate-400 self-end">
-                {comentarios.length}/200
-              </span>
-            </div>
+            {formError && (
+              <div className="bg-rose-50 border border-rose-200 text-rose-800 rounded-2xl p-3 text-xs font-bold">
+                {formError}
+              </div>
+            )}
 
-            {/* Botón Guardar y ver recomendación */}
+            {/* Botón Guardar práctica */}
             <button
               onClick={handleSubmit}
               className="mt-2 w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
             >
-              <span>Guardar y ver mi recomendación</span>
+              <span>Guardar práctica</span>
               <ArrowRight className="w-5 h-5" strokeWidth={2.5} />
             </button>
           </>

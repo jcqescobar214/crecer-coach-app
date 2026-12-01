@@ -15,7 +15,7 @@ import {
   Award,
   X
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
 // Total de pasos del recorrido
 const TOTAL_DOTS = 9;
@@ -33,6 +33,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
   const [activeActivity, setActiveActivity] = useState('recoger_juguetes');
   const [step4Selections, setStep4Selections] = useState({});
   const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({});
+  const [step4Completed, setStep4Completed] = useState({});
 
   // --- Step 7 (Pruébalo hoy) state ---
   const [selectedDuration, setSelectedDuration] = useState('5min'); // '2min' | '5min'
@@ -55,15 +56,16 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
     }
   };
 
-  // Step 2 selection handler
+  // Step 2 selection handler (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
+    setStep2FeedbackVisible(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
     setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('anticipate', 'elige_anticipacion', 'identificado');
-    } else {
-      recordLearningStep('anticipate', 'elige_anticipacion', 'practicando');
-    }
+    recordQuizAttempt('anticipate', 'elige_anticipacion', step2Selection, step2Selection === 'b');
   };
 
   const handleRetryStep2 = () => {
@@ -71,19 +73,27 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
     setStep2FeedbackVisible(false);
   };
 
-  // Step 4 selection handler
+  const isCorrectForActivity = (actId, optId) =>
+    (actId === 'recoger_juguetes' && optId === 'b') ||
+    (actId === 'salir_casa' && optId === 'b') ||
+    (actId === 'parque' && optId === 'a') ||
+    (actId === 'dormir' && optId === 'c');
+
+  // Step 4 selection handler (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep4 = (optionId) => {
     setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
+    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const handleVerifyStep4 = () => {
+    const chosen = step4Selections[activeActivity];
+    if (!chosen) return;
+    const isCorrect = isCorrectForActivity(activeActivity, chosen);
     setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    const isCorrect = (activeActivity === 'recoger_juguetes' && optionId === 'b') ||
-                      (activeActivity === 'salir_casa' && optionId === 'b') ||
-                      (activeActivity === 'parque' && optionId === 'a') ||
-                      (activeActivity === 'dormir' && optionId === 'c');
     if (isCorrect) {
-      recordLearningStep('anticipate', `practica_${activeActivity}`, 'identificado');
-    } else {
-      recordLearningStep('anticipate', `practica_${activeActivity}`, 'practicando');
+      setStep4Completed(prev => ({ ...prev, [activeActivity]: true }));
     }
+    recordQuizAttempt('anticipate', `practica_${activeActivity}`, chosen, isCorrect);
   };
 
   const handleRetryStep4 = () => {
@@ -99,7 +109,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
       skillId: 'anticipate',
       title: 'Anticipa un cambio cotidiano',
       skillTitle: 'Anticípate',
-      description: 'Busca un momento del día en el que necesites ayudar a tu hijo a pasar de una actividad a otra. Prepara lo necesario, avísale con tiempo y ayúdalo a comenzar si lo necesita. Si es posible, usa una indicación clara y reconoce su participación.',
+      description: 'Prepara una transición, avisa con tiempo y acompaña al niño para comenzar.',
       duration: selectedDuration === '2min' ? '2 minutos' : '5 minutos',
       durationMinutes: selectedDuration === '2min' ? 2 : 5,
       timeOfDay: selectedMoment === 'manana' ? 'Mañana' 
@@ -110,7 +120,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
       icon: '/anticipate/illustration_mision.png'
     };
     savePlanHabit(habitData);
-    recordLearningStep('anticipate', 'mision_programada', 'completado');
+    recordLearningStep('anticipate', 'mision_programada', 'revisado');
     setCurrentStep(8); // Ir a pantalla ¡Listo!
   };
 
@@ -239,10 +249,10 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
   };
 
   const allPracticeCompleted = 
-    step4Selections['recoger_juguetes'] === 'b' &&
-    step4Selections['salir_casa'] === 'b' &&
-    step4Selections['parque'] === 'a' &&
-    step4Selections['dormir'] === 'c';
+    Boolean(step4Completed['recoger_juguetes']) &&
+    Boolean(step4Completed['salir_casa']) &&
+    Boolean(step4Completed['parque']) &&
+    Boolean(step4Completed['dormir']);
 
   return (
     <div className="flex flex-col bg-slate-50 min-h-screen w-full relative pb-16">
@@ -258,7 +268,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
 
         <div className="flex flex-col items-center">
           <span className="text-xs font-black tracking-wider uppercase text-[#00A896]">
-            Habilidad 4 de 9 · Anticípate
+            Habilidad 4 de 10 · Anticípate
           </span>
           <div className="flex items-center gap-1.5 mt-1">
             {Array.from({ length: TOTAL_DOTS }).map((_, idx) => (
@@ -423,21 +433,29 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                   }
                 ].map((option) => {
                   const isSelected = step2Selection === option.id;
+                  const showCorrect = step2FeedbackVisible && isSelected && option.isCorrect;
+                  const showIncorrect = step2FeedbackVisible && isSelected && !option.isCorrect;
                   return (
                     <div key={option.id} className="space-y-2">
                       <button
                         onClick={() => handleSelectStep2(option.id)}
                         className={`w-full p-4 rounded-2xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
-                          isSelected
-                            ? option.isCorrect
-                              ? 'bg-emerald-50/80 border-emerald-400 shadow-xs'
-                              : 'bg-amber-50/80 border-amber-300 shadow-xs'
+                          showCorrect
+                            ? 'bg-emerald-50/80 border-emerald-400 shadow-xs'
+                            : showIncorrect
+                            ? 'bg-amber-50/80 border-amber-300 shadow-xs'
+                            : isSelected
+                            ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <span className={`w-6 h-6 rounded-full text-xs font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                          isSelected
-                            ? option.isCorrect ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'
+                          showCorrect
+                            ? 'bg-emerald-600 text-white'
+                            : showIncorrect
+                            ? 'bg-amber-500 text-white'
+                            : isSelected
+                            ? 'bg-[#00A896] text-white'
                             : 'bg-slate-100 text-slate-700'
                         }`}>
                           {option.label}
@@ -447,16 +465,13 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                         </span>
                       </button>
 
-                      {/* Feedback visible para la opción seleccionada */}
+                      {/* Feedback visible únicamente tras pulsar "Ver mi respuesta" */}
                       {isSelected && step2FeedbackVisible && (
                         <div className={`p-4 rounded-2xl border text-xs leading-relaxed animate-fadeIn ${
                           option.isCorrect 
                             ? 'bg-emerald-50 border-emerald-200 text-emerald-900' 
                             : 'bg-amber-50 border-amber-200 text-amber-900'
                         }`}>
-                          <div className="font-extrabold mb-1">
-                            {option.isCorrect ? '¡Muy bien!' : '¡Probemos otra forma!'}
-                          </div>
                           <div>{option.feedback}</div>
                         </div>
                       )}
@@ -467,7 +482,19 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
             </div>
 
             <div className="pt-6">
-              {step2Selection === 'b' ? (
+              {!step2FeedbackVisible ? (
+                <button
+                  onClick={handleVerifyStep2}
+                  disabled={!step2Selection}
+                  className={`w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all ${
+                    step2Selection
+                      ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white shadow-sm cursor-pointer'
+                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  <span>Ver mi respuesta</span>
+                </button>
+              ) : step2Selection === 'b' ? (
                 <button
                   onClick={handleNext}
                   className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
@@ -475,20 +502,13 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                   <span>Continuar</span>
                   <ArrowRight className="w-5 h-5" />
                 </button>
-              ) : step2Selection ? (
+              ) : (
                 <button
                   onClick={handleRetryStep2}
                   className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
                   <RotateCcw className="w-5 h-5" />
                   <span>Intentar otra vez</span>
-                </button>
-              ) : (
-                <button
-                  disabled
-                  className="w-full bg-slate-200 text-slate-400 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 cursor-not-allowed"
-                >
-                  <span>Elige una opción</span>
                 </button>
               )}
             </div>
@@ -526,7 +546,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                   className="w-full h-auto object-cover max-h-48 mx-auto"
                 />
                 <div className="p-3 text-xs text-slate-700 leading-relaxed">
-                  antes de pedirle que guarde, la mamá acerca la caja y le avisa: «Cuando termines esta torre, guardaremos los bloques para comer».
+                  Antes de pedirle que guarde, la mamá acerca la caja y le avisa: «Cuando termines esta torre, guardaremos los bloques para comer».
                 </div>
               </div>
 
@@ -546,7 +566,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                   className="w-full h-auto object-cover max-h-48 mx-auto"
                 />
                 <div className="p-3 text-xs text-slate-700 leading-relaxed">
-                  la mamá le muestra dónde guardar los bloques y le dice: «Vamos a ponerlos aquí. Puedes empezar por el rojo». Cuando el niño comienza, reconoce: «¡Muy bien! Ya empezaste a guardarlos».
+                  La mamá le muestra dónde guardar los bloques y le dice: «Vamos a ponerlos aquí. Puedes empezar por el rojo». Cuando el niño comienza, reconoce: «¡Muy bien! Ya empezaste a guardarlos».
                 </div>
               </div>
 
@@ -590,17 +610,13 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
               {/* Pestañas de las 4 situaciones */}
               <div className="grid grid-cols-4 gap-1.5">
                 {[
-                  { id: 'recoger_juguetes', label: 'Juguetes', icon: '/anticipate/tab_juguetes.png' },
-                  { id: 'salir_casa', label: 'Salir', icon: '/anticipate/tab_salir.png' },
+                  { id: 'recoger_juguetes', label: 'Recoger juguetes', icon: '/anticipate/tab_juguetes.png' },
+                  { id: 'salir_casa', label: 'Salir de casa', icon: '/anticipate/tab_salir.png' },
                   { id: 'parque', label: 'Parque', icon: '/anticipate/tab_parque.png' },
                   { id: 'dormir', label: 'Dormir', icon: '/anticipate/tab_dormir.png' }
                 ].map((tab) => {
                   const isCurrent = activeActivity === tab.id;
-                  const isCompleted = 
-                    (tab.id === 'recoger_juguetes' && step4Selections['recoger_juguetes'] === 'b') ||
-                    (tab.id === 'salir_casa' && step4Selections['salir_casa'] === 'b') ||
-                    (tab.id === 'parque' && step4Selections['parque'] === 'a') ||
-                    (tab.id === 'dormir' && step4Selections['dormir'] === 'c');
+                  const isCompleted = Boolean(step4Completed[tab.id]);
 
                   return (
                     <button
@@ -617,7 +633,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                       <div className="w-8 h-8 rounded-full overflow-hidden flex items-center justify-center bg-white p-0.5 border border-slate-100">
                         <img src={tab.icon} alt={tab.label} className="w-full h-full object-contain" />
                       </div>
-                      <span className="text-[10px] font-black text-[#0F2942] leading-tight">
+                      <span className="text-[10px] font-black text-[#0F2942] leading-tight line-clamp-2">
                         {tab.label}
                       </span>
                       {isCompleted && (
@@ -632,11 +648,7 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
               {(() => {
                 const act = activitiesData[activeActivity];
                 const selectedOpt = step4Selections[activeActivity];
-                const feedbackShown = step4FeedbackVisible[activeActivity];
-                const isCorrect = (activeActivity === 'recoger_juguetes' && selectedOpt === 'b') ||
-                                  (activeActivity === 'salir_casa' && selectedOpt === 'b') ||
-                                  (activeActivity === 'parque' && selectedOpt === 'a') ||
-                                  (activeActivity === 'dormir' && selectedOpt === 'c');
+                const feedbackShown = Boolean(step4FeedbackVisible[activeActivity]);
 
                 return (
                   <div className="space-y-3">
@@ -657,25 +669,33 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                       </p>
                     </div>
 
-                    {/* Opciones */}
+                    {/* Opciones (neutrales hasta pulsar "Ver mi respuesta") */}
                     <div className="space-y-2">
                       {act.options.map((option) => {
                         const isSelected = selectedOpt === option.id;
+                        const showCorrect = feedbackShown && isSelected && option.isCorrect;
+                        const showIncorrect = feedbackShown && isSelected && !option.isCorrect;
                         return (
                           <div key={option.id} className="space-y-1.5">
                             <button
                               onClick={() => handleSelectStep4(option.id)}
                               className={`w-full p-3 rounded-2xl border text-left flex items-start gap-2.5 transition-all cursor-pointer ${
-                                isSelected
-                                  ? option.isCorrect
-                                    ? 'bg-emerald-50 border-emerald-400 shadow-xs'
-                                    : 'bg-amber-50 border-amber-300 shadow-xs'
+                                showCorrect
+                                  ? 'bg-emerald-50 border-emerald-400 shadow-xs'
+                                  : showIncorrect
+                                  ? 'bg-amber-50 border-amber-300 shadow-xs'
+                                  : isSelected
+                                  ? 'bg-[#EBF7F5] border-[#00A896] shadow-xs'
                                   : 'bg-white border-slate-200 hover:border-slate-300'
                               }`}
                             >
                               <span className={`w-5 h-5 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
-                                isSelected
-                                  ? option.isCorrect ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'
+                                showCorrect
+                                  ? 'bg-emerald-600 text-white'
+                                  : showIncorrect
+                                  ? 'bg-amber-500 text-white'
+                                  : isSelected
+                                  ? 'bg-[#00A896] text-white'
                                   : 'bg-slate-100 text-slate-700'
                               }`}>
                                 {option.label}
@@ -691,9 +711,6 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
                                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                                   : 'bg-amber-50 border-amber-200 text-amber-900'
                               }`}>
-                                <div className="font-extrabold mb-0.5">
-                                  {option.isCorrect ? '¡Muy bien!' : 'Probemos otra forma'}
-                                </div>
                                 <div>{option.feedback}</div>
                               </div>
                             )}
@@ -707,71 +724,69 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
             </div>
 
             <div className="pt-4 space-y-2">
-              {allPracticeCompleted ? (
-                <button
-                  onClick={handleNext}
-                  className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="w-5 h-5" />
-                </button>
-              ) : (
-                (() => {
-                  const selectedOpt = step4Selections[activeActivity];
-                  const isCurrentCorrect = 
-                    (activeActivity === 'recoger_juguetes' && selectedOpt === 'b') ||
-                    (activeActivity === 'salir_casa' && selectedOpt === 'b') ||
-                    (activeActivity === 'parque' && selectedOpt === 'a') ||
-                    (activeActivity === 'dormir' && selectedOpt === 'c');
+              {(() => {
+                const selectedOpt = step4Selections[activeActivity];
+                const feedbackShown = Boolean(step4FeedbackVisible[activeActivity]);
+                const isCurrentCorrect = feedbackShown && isCorrectForActivity(activeActivity, selectedOpt);
 
-                  if (isCurrentCorrect) {
-                    return (
-                      <button
-                        onClick={() => {
-                          const order = ['recoger_juguetes', 'salir_casa', 'parque', 'dormir'];
-                          const nextIncomplete = order.find(id => {
-                            if (id === 'recoger_juguetes') return step4Selections[id] !== 'b';
-                            if (id === 'salir_casa') return step4Selections[id] !== 'b';
-                            if (id === 'parque') return step4Selections[id] !== 'a';
-                            if (id === 'dormir') return step4Selections[id] !== 'c';
-                            return true;
-                          });
-                          if (nextIncomplete) {
-                            setActiveActivity(nextIncomplete);
-                          } else {
-                            handleNext();
-                          }
-                        }}
-                        className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
-                      >
-                        <span>Siguiente situación</span>
-                        <ArrowRight className="w-5 h-5" />
-                      </button>
-                    );
-                  }
-
-                  if (selectedOpt) {
-                    return (
-                      <button
-                        onClick={handleRetryStep4}
-                        className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
-                      >
-                        <RotateCcw className="w-5 h-5" />
-                        <span>Intentar otra vez</span>
-                      </button>
-                    );
-                  }
-
+                if (!feedbackShown) {
                   return (
                     <button
-                      disabled
-                      className="w-full bg-slate-200 text-slate-400 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 cursor-not-allowed"
+                      onClick={handleVerifyStep4}
+                      disabled={!selectedOpt}
+                      className={`w-full font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 transition-all ${
+                        selectedOpt
+                          ? 'bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white shadow-sm cursor-pointer'
+                          : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                      }`}
                     >
-                      <span>Elige una opción</span>
+                      <span>Ver mi respuesta</span>
                     </button>
                   );
-                })()
-              )}
+                }
+
+                if (!isCurrentCorrect) {
+                  return (
+                    <button
+                      onClick={handleRetryStep4}
+                      className="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] text-slate-700 font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                    >
+                      <RotateCcw className="w-5 h-5" />
+                      <span>Intentar otra vez</span>
+                    </button>
+                  );
+                }
+
+                if (allPracticeCompleted) {
+                  return (
+                    <button
+                      onClick={handleNext}
+                      className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                    >
+                      <span>Continuar</span>
+                      <ArrowRight className="w-5 h-5" />
+                    </button>
+                  );
+                }
+
+                return (
+                  <button
+                    onClick={() => {
+                      const order = ['recoger_juguetes', 'salir_casa', 'parque', 'dormir'];
+                      const nextIncomplete = order.find(id => !step4Completed[id]);
+                      if (nextIncomplete) {
+                        setActiveActivity(nextIncomplete);
+                      } else {
+                        handleNext();
+                      }
+                    }}
+                    className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+                  >
+                    <span>Siguiente situación ({Object.keys(step4Completed).length}/4)</span>
+                    <ArrowRight className="w-5 h-5" />
+                  </button>
+                );
+              })()}
             </div>
           </div>
         )}
@@ -842,7 +857,10 @@ export default function AnticipateSkillScreen({ onBack, onComplete, onGoToPlan }
 
             <div className="pt-6">
               <button
-                onClick={handleNext}
+                onClick={() => {
+                  recordLearningStep('anticipate', 'puedes_decir_hacer', 'revisado');
+                  handleNext();
+                }}
                 className="w-full bg-[#00A896] hover:bg-[#009282] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
               >
                 <span>Continuar</span>

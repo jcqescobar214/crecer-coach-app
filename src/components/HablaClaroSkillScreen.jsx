@@ -15,7 +15,7 @@ import {
   Award,
   X
 } from 'lucide-react';
-import { savePlanHabit, recordLearningStep } from '../data/planStorage';
+import { savePlanHabit, recordLearningStep, recordQuizAttempt } from '../data/planStorage';
 
 // Total de pasos del recorrido
 const TOTAL_DOTS = 9;
@@ -33,10 +33,14 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
   const [activeActivity, setActiveActivity] = useState('guardar_carro');
   const [step4Selections, setStep4Selections] = useState({});
   const [step4FeedbackVisible, setStep4FeedbackVisible] = useState({});
+  const [step4Completed, setStep4Completed] = useState({});
 
   // --- Step 7 (Pruébalo hoy) state ---
   const [selectedDuration, setSelectedDuration] = useState('5min'); // '2min' | '5min'
   const [selectedMoment, setSelectedMoment] = useState('tarde'); // 'manana' | 'tarde' | 'noche' | 'despues'
+
+  const activityOrder = ['guardar_carro', 'correr_casa', 'guardar_zapatos', 'cepillarse'];
+  const allStep4Completed = activityOrder.every(k => Boolean(step4Completed[k]));
 
   // Navigation handlers
   const handlePrev = () => {
@@ -55,15 +59,16 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
     }
   };
 
-  // Step 2 selection handler
+  // Step 2 selection handler (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep2 = (optionId) => {
     setStep2Selection(optionId);
+    setStep2FeedbackVisible(false);
+  };
+
+  const handleVerifyStep2 = () => {
+    if (!step2Selection) return;
     setStep2FeedbackVisible(true);
-    if (optionId === 'b') {
-      recordLearningStep('habla_claro', 'elige_instruccion', 'identificado');
-    } else {
-      recordLearningStep('habla_claro', 'elige_instruccion', 'practicando');
-    }
+    recordQuizAttempt('habla_claro', 'elige_instruccion', step2Selection, step2Selection === 'b');
   };
 
   const handleRetryStep2 = () => {
@@ -71,19 +76,25 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
     setStep2FeedbackVisible(false);
   };
 
-  // Step 4 selection handler
+  // Step 4 selection handler (neutral hasta pulsar "Ver mi respuesta")
   const handleSelectStep4 = (optionId) => {
     setStep4Selections(prev => ({ ...prev, [activeActivity]: optionId }));
+    setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: false }));
+  };
+
+  const handleVerifyStep4 = () => {
+    const chosen = step4Selections[activeActivity];
+    if (!chosen) return;
+    const isCorrect =
+      (activeActivity === 'guardar_carro' && chosen === 'a') ||
+      (activeActivity === 'correr_casa' && chosen === 'c') ||
+      (activeActivity === 'guardar_zapatos' && chosen === 'a') ||
+      (activeActivity === 'cepillarse' && chosen === 'b');
     setStep4FeedbackVisible(prev => ({ ...prev, [activeActivity]: true }));
-    const isCorrect = (activeActivity === 'guardar_carro' && optionId === 'a') ||
-                      (activeActivity === 'correr_casa' && optionId === 'c') ||
-                      (activeActivity === 'guardar_zapatos' && optionId === 'a') ||
-                      (activeActivity === 'cepillarse' && optionId === 'b');
     if (isCorrect) {
-      recordLearningStep('habla_claro', `practica_${activeActivity}`, 'identificado');
-    } else {
-      recordLearningStep('habla_claro', `practica_${activeActivity}`, 'practicando');
+      setStep4Completed(prev => ({ ...prev, [activeActivity]: true }));
     }
+    recordQuizAttempt('habla_claro', `practica_${activeActivity}`, chosen, isCorrect);
   };
 
   const handleRetryStep4 = () => {
@@ -110,7 +121,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
       icon: '/habla_claro/card_acercate.png'
     };
     savePlanHabit(habitData);
-    recordLearningStep('habla_claro', 'mision_programada', 'completado');
+    recordLearningStep('habla_claro', 'mision_programada', 'revisado');
     setCurrentStep(8); // Ir a pantalla ¡Listo!
   };
 
@@ -118,6 +129,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
   const activitiesData = {
     guardar_carro: {
       name: 'Guardar un carro',
+      shortName: 'Carro',
       icon: '/habla_claro/tab_carro.png',
       image: '/habla_claro/practica_carro.png',
       sceneDescription: 'El niño juega con un carro rojo. La mamá está cerca.',
@@ -130,6 +142,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
     },
     correr_casa: {
       name: 'Correr dentro de la casa',
+      shortName: 'Correr',
       icon: '/habla_claro/tab_correr.png',
       image: '/habla_claro/practica_correr.png',
       sceneDescription: 'El niño corre dentro de la casa. La mamá se acerca para hablarle.',
@@ -142,6 +155,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
     },
     guardar_zapatos: {
       name: 'Guardar zapatos',
+      shortName: 'Zapatos',
       icon: '/habla_claro/tab_zapatos.png',
       image: '/habla_claro/practica_zapatos.png',
       sceneDescription: 'El niño acaba de quitarse los zapatos.',
@@ -154,6 +168,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
     },
     cepillarse: {
       name: 'Cepillarse',
+      shortName: 'Cepillarse',
       icon: '/habla_claro/tab_cepillarse.png',
       image: '/habla_claro/practica_cepillarse.png',
       sceneDescription: 'El niño está en el baño, con el cepillo al alcance.',
@@ -181,8 +196,11 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
         </button>
 
         <div className="flex flex-col items-center">
-          <span className="text-xs font-black tracking-wider text-teal-800 uppercase">
-            Habilidad 3 de 9
+          <span className="text-base font-black tracking-wider text-[#0F2942] uppercase">
+            CRECER
+          </span>
+          <span className="text-[11px] font-semibold text-slate-500">
+            Habilidad 3 de 10 · Habla claro
           </span>
           <div className="flex items-center gap-1.5 mt-1">
             {Array.from({ length: TOTAL_DOTS }).map((_, idx) => (
@@ -200,13 +218,14 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           </div>
         </div>
 
-        <button 
-          onClick={onBack}
-          className="w-10 h-10 rounded-full bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center transition-all cursor-pointer"
-          aria-label="Cerrar"
-        >
-          <X className="w-5 h-5" />
-        </button>
+        <div className="w-10 h-10 flex items-center justify-center">
+          <img
+            src="/conecta/sprout_logo.png"
+            alt="Crecer"
+            className="w-8 h-8 object-contain"
+            onError={(e) => { e.target.style.display = 'none'; }}
+          />
+        </div>
       </header>
 
       {/* Contenido Principal con Contenedor Responsivo Móvil */}
@@ -217,7 +236,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
           <div className="flex flex-col gap-5 animate-fadeIn">
             <div className="text-center pt-2">
               <span className="text-xs font-black tracking-wider text-teal-800 uppercase bg-[#EBF7F5] px-3 py-1 rounded-full border border-[#B2EBF2]">
-                Habilidad 3 de 9
+                Habilidad 3 de 10
               </span>
               <h1 className="text-2xl font-black text-[#0F2942] mt-2">
                 Habla claro
@@ -324,32 +343,54 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
                 { id: 'c', text: 'C. No dejes esos juguetes tirados.' }
               ].map(opt => {
                 const isSelected = step2Selection === opt.id;
+                const showCorrect = step2FeedbackVisible && isSelected && opt.id === 'b';
+                const showIncorrect = step2FeedbackVisible && isSelected && opt.id !== 'b';
                 return (
                   <button
                     key={opt.id}
                     onClick={() => handleSelectStep2(opt.id)}
                     className={`w-full p-4 rounded-2xl border text-left font-bold text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-between gap-3 ${
-                      isSelected
-                        ? opt.id === 'b'
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
-                          : 'bg-rose-50 border-rose-300 text-rose-950'
+                      showCorrect
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
+                        : showIncorrect
+                        ? 'bg-rose-50 border-rose-300 text-rose-950'
+                        : isSelected
+                        ? 'bg-[#EBF7F5] border-[#00A896] text-[#0F2942] shadow-xs'
                         : 'bg-white border-slate-200 text-slate-700 hover:border-teal-300'
                     }`}
                   >
                     <span>{opt.text}</span>
                     <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                      isSelected
-                        ? opt.id === 'b'
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
-                          : 'border-rose-500 bg-rose-500 text-white'
+                      showCorrect
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : showIncorrect
+                        ? 'border-rose-500 bg-rose-500 text-white'
+                        : isSelected
+                        ? 'border-[#00A896] bg-[#00A896]'
                         : 'border-slate-300'
                     }`}>
-                      {isSelected && (opt.id === 'b' ? <Check className="w-3.5 h-3.5" strokeWidth={3} /> : <X className="w-3.5 h-3.5" strokeWidth={3} />)}
+                      {showCorrect && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
+                      {showIncorrect && <X className="w-3.5 h-3.5" strokeWidth={3} />}
+                      {isSelected && !step2FeedbackVisible && <div className="w-2 h-2 rounded-full bg-white" />}
                     </div>
                   </button>
                 );
               })}
             </div>
+
+            {!step2FeedbackVisible && (
+              <button
+                onClick={handleVerifyStep2}
+                disabled={!step2Selection}
+                className={`w-full py-4 px-6 rounded-full font-extrabold text-base flex items-center justify-center gap-2 transition-all ${
+                  step2Selection
+                    ? 'bg-[#00A896] hover:bg-[#008f80] text-white cursor-pointer shadow-sm active:scale-[0.99]'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <span>Ver mi respuesta</span>
+              </button>
+            )}
 
             {/* Retroalimentación Paso 2 */}
             {step2FeedbackVisible && (
@@ -487,14 +528,19 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
                 <button
                   key={key}
                   onClick={() => setActiveActivity(key)}
-                  className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all flex flex-col items-center gap-1 cursor-pointer ${
+                  className={`py-2 px-1 rounded-xl text-[11px] font-bold transition-all flex flex-col items-center gap-1 cursor-pointer relative ${
                     activeActivity === key 
                       ? 'bg-white text-slate-800 shadow-xs' 
                       : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
+                  {step4Completed[key] && (
+                    <span className="absolute top-1 right-1 w-3.5 h-3.5 rounded-full bg-emerald-500 text-white flex items-center justify-center">
+                      <Check className="w-2.5 h-2.5" strokeWidth={3} />
+                    </span>
+                  )}
                   <img src={data.icon} alt={data.name} className="w-5 h-5 object-contain" />
-                  <span className="truncate w-full text-center text-[10px]">{data.name.split(' ')[0]}</span>
+                  <span className="truncate w-full text-center text-[10px]">{data.shortName}</span>
                 </button>
               ))}
             </div>
@@ -521,36 +567,59 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
               </span>
             </div>
 
-            {/* Opciones de la Actividad Activa */}
+            {/* Opciones de la Actividad Activa (neutrales hasta "Ver mi respuesta") */}
             <div className="flex flex-col gap-2">
               {currentActivityData.options.map(opt => {
                 const isSelected = step4Selections[activeActivity] === opt.id;
+                const isVerified = Boolean(step4FeedbackVisible[activeActivity]);
+                const showCorrect = isVerified && isSelected && opt.isCorrect;
+                const showIncorrect = isVerified && isSelected && !opt.isCorrect;
                 return (
                   <button
                     key={opt.id}
                     onClick={() => handleSelectStep4(opt.id)}
                     className={`w-full p-3.5 rounded-2xl border text-left font-bold text-xs transition-all cursor-pointer flex items-center justify-between gap-2.5 ${
-                      isSelected
-                        ? opt.isCorrect
-                          ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
-                          : 'bg-rose-50 border-rose-300 text-rose-950'
+                      showCorrect
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-950 shadow-xs'
+                        : showIncorrect
+                        ? 'bg-rose-50 border-rose-300 text-rose-950'
+                        : isSelected
+                        ? 'bg-[#EBF7F5] border-[#00A896] text-[#0F2942] shadow-xs'
                         : 'bg-white border-slate-200 text-slate-700 hover:border-teal-300'
                     }`}
                   >
                     <span>{opt.text}</span>
                     <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
-                      isSelected
-                        ? opt.isCorrect
-                          ? 'border-emerald-600 bg-emerald-600 text-white'
-                          : 'border-rose-500 bg-rose-500 text-white'
+                      showCorrect
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : showIncorrect
+                        ? 'border-rose-500 bg-rose-500 text-white'
+                        : isSelected
+                        ? 'border-[#00A896] bg-[#00A896]'
                         : 'border-slate-300'
                     }`}>
-                      {isSelected && (opt.isCorrect ? <Check className="w-3 h-3" strokeWidth={3} /> : <X className="w-3 h-3" strokeWidth={3} />)}
+                      {showCorrect && <Check className="w-3 h-3" strokeWidth={3} />}
+                      {showIncorrect && <X className="w-3 h-3" strokeWidth={3} />}
+                      {isSelected && !isVerified && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
                     </div>
                   </button>
                 );
               })}
             </div>
+
+            {!step4FeedbackVisible[activeActivity] && (
+              <button
+                onClick={handleVerifyStep4}
+                disabled={!step4Selections[activeActivity]}
+                className={`w-full py-3.5 px-6 rounded-full font-extrabold text-sm flex items-center justify-center gap-2 transition-all ${
+                  step4Selections[activeActivity]
+                    ? 'bg-[#00A896] hover:bg-[#008f80] text-white cursor-pointer shadow-sm active:scale-[0.99]'
+                    : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                }`}
+              >
+                <span>Ver mi respuesta</span>
+              </button>
+            )}
 
             {/* Retroalimentación Actividad Activa */}
             {step4FeedbackVisible[activeActivity] && (
@@ -574,13 +643,26 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
                     </button>
                   )}
                   {currentActivityData.options.find(o => o.id === step4Selections[activeActivity])?.isCorrect && (
-                    <button
-                      onClick={handleNext}
-                      className="w-full py-2.5 px-4 rounded-xl bg-[#00A896] text-white font-extrabold text-xs hover:bg-[#008f80] flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
-                    >
-                      <span>Continuar</span>
-                      <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
-                    </button>
+                    allStep4Completed ? (
+                      <button
+                        onClick={handleNext}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#00A896] text-white font-extrabold text-xs hover:bg-[#008f80] flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                      >
+                        <span>Continuar</span>
+                        <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          const nextPending = activityOrder.find(k => !step4Completed[k]);
+                          if (nextPending) setActiveActivity(nextPending);
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl bg-[#00A896] text-white font-extrabold text-xs hover:bg-[#008f80] flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                      >
+                        <span>Siguiente situación ({Object.keys(step4Completed).length}/4)</span>
+                        <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
+                      </button>
+                    )
                   )}
                 </div>
               </div>
@@ -630,7 +712,10 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
             </div>
 
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('habla_claro', 'puedes_decir_hacer', 'revisado');
+                handleNext();
+              }}
               className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Continuar</span>
@@ -684,7 +769,10 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
             </div>
 
             <button
-              onClick={handleNext}
+              onClick={() => {
+                recordLearningStep('habla_claro', 'evita_conductas', 'revisado');
+                handleNext();
+              }}
               className="w-full bg-[#00A896] hover:bg-[#008f80] active:scale-[0.99] text-white font-extrabold text-base py-4 px-6 rounded-full flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer mt-1"
             >
               <span>Continuar</span>
@@ -762,7 +850,7 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
                   { id: 'manana', label: 'Mañana', icon: Sun },
                   { id: 'tarde', label: 'Tarde', icon: Sunset },
                   { id: 'noche', label: 'Noche', icon: Moon },
-                  { id: 'despues', label: 'Después', icon: Calendar }
+                  { id: 'despues', label: 'Elegir después', icon: Calendar }
                 ].map(m => {
                   const Icon = m.icon;
                   const isSel = selectedMoment === m.id;
@@ -808,13 +896,17 @@ export default function HablaClaroSkillScreen({ onBack, onComplete, onGoToPlan }
         {/* PASO 8: ¡LISTO! CONFIRMACIÓN */}
         {currentStep === 8 && (
           <div className="flex flex-col gap-5 animate-fadeIn text-center pt-3">
-            <div className="w-16 h-16 rounded-3xl bg-teal-50 text-[#00A896] flex items-center justify-center mx-auto shadow-xs border border-teal-100">
-              <CheckCircle2 className="w-8 h-8" strokeWidth={2.5} />
+            <div className="w-full rounded-3xl overflow-hidden shadow-sm border border-slate-100 bg-white">
+              <img
+                src="/habla_claro/illustration_listo.png"
+                alt="Práctica guardada en Mi plan"
+                className="w-full h-auto object-cover max-h-52"
+              />
             </div>
 
-            <div>
+            <div className="bg-[#EBF7F5] rounded-3xl p-5 border border-[#B2EBF2] shadow-xs">
               <h2 className="text-2xl font-black text-[#0F2942]">¡Listo!</h2>
-              <p className="text-xs sm:text-sm text-slate-600 font-medium mt-1">
+              <p className="text-xs sm:text-sm text-slate-700 font-medium mt-1">
                 Tu práctica quedó guardada en Mi plan.
               </p>
             </div>
