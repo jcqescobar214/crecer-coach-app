@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Layout from './components/Layout';
 import HomeDashboard from './components/HomeDashboard';
 import CoachChatScreen from './components/CoachChatScreen';
-import HelpNowScreen from './components/HelpNowScreen';
+import SosFlowScreen from './components/SosFlowScreen';
 import LearnHubScreen from './components/LearnHubScreen';
 import SkillExperienceScreen from './components/SkillExperienceScreen';
 import ConectaSkillScreen from './components/ConectaSkillScreen';
@@ -23,7 +23,7 @@ import { getSkillById } from './data/learnBank';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('inicio');
-  const [currentScreen, setCurrentScreen] = useState(null); // 'helpNow' | 'registerPractice' | null
+  const [currentScreen, setCurrentScreen] = useState(null); // 'sos' | 'registerPractice' | null
   const [selectedSkill, setSelectedSkill] = useState(null); // Objeto de habilidad activa en el wizard
   const [selectedSkillInitialStep, setSelectedSkillInitialStep] = useState(null);
   const [practiceSkillId, setPracticeSkillId] = useState('conecta');
@@ -31,7 +31,8 @@ export default function App() {
 
   const handleActionClick = (actionId) => {
     if (actionId === 'help') {
-      setCurrentScreen('helpNow');
+      setSelectedSkill(null);
+      setCurrentScreen('sos');
     } else if (actionId === 'learn') {
       setActiveTab('aprender');
       setSelectedSkill(null);
@@ -49,11 +50,11 @@ export default function App() {
   };
 
   const renderContent = () => {
-    // 1. Pantalla de crisis inmediata (Ayúdame ahora)
-    if (currentScreen === 'helpNow') {
+    // 1. Módulo SOS (mismo flujo para botón flotante SOS y «Ayúdame ahora»)
+    if (currentScreen === 'sos') {
       return (
-        <HelpNowScreen 
-          onBack={() => setCurrentScreen(null)} 
+        <SosFlowScreen
+          onBack={() => setCurrentScreen(null)}
         />
       );
     }
@@ -337,7 +338,7 @@ export default function App() {
     return <HomeDashboard onActionClick={handleActionClick} />;
   };
 
-  const isFullViewScreen = currentScreen === 'helpNow' || 
+  const isFullViewScreen = currentScreen === 'sos' || 
                            currentScreen === 'registerPractice' || 
                            activeTab === 'coach' || 
                            Boolean(selectedSkill) || 
@@ -347,9 +348,12 @@ export default function App() {
 
   const shouldHideBottomNav = Boolean(selectedSkill) || 
                               currentScreen === 'registerPractice' || 
-                              currentScreen === 'helpNow';
+                              currentScreen === 'sos';
 
-  const isMainPage = activeTab === 'inicio' && currentScreen === null && selectedSkill === null;
+  const showFloatingSosButton =
+    ['inicio', 'plan', 'aprender', 'progreso'].includes(activeTab) &&
+    currentScreen === null &&
+    selectedSkill === null;
 
   return (
     <Layout 
@@ -364,7 +368,7 @@ export default function App() {
         setActiveTab(tab);
       }}
       floatingAction={
-        isMainPage ? (
+        showFloatingSosButton ? (
           <EmergencyButton onClick={() => handleActionClick('help')} />
         ) : null
       }

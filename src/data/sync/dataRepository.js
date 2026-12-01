@@ -15,7 +15,10 @@ import {
   getPracticeLogs, 
   savePracticeLog as saveLocalLog,
   getLearningProgress,
-  recordLearningStep as recordLocalStep
+  recordLearningStep as recordLocalStep,
+  getSosObservations,
+  saveSosObservation as saveLocalSosObservation,
+  deleteSosObservation as deleteLocalSosObservation
 } from '../planStorage';
 
 /**
@@ -94,5 +97,31 @@ export const learningProgressRepository = {
       timestamp: new Date().toISOString(),
       userId: currentUserId
     });
+  }
+};
+
+/**
+ * Repositorio de Observaciones ABC de SOS (Aislado de H1–H10 y Mi Plan)
+ */
+export const sosObservationsRepository = {
+  getAll: () => {
+    return getSosObservations();
+  },
+
+  save: (observation, currentUserId = null) => {
+    const syncReadyObservation = withSyncMetadata(observation, currentUserId);
+    const updated = saveLocalSosObservation(syncReadyObservation);
+    enqueueChange('sos_observations', 'INSERT', syncReadyObservation.id, syncReadyObservation);
+    return updated;
+  },
+
+  remove: (observationId, currentUserId = null) => {
+    const updated = deleteLocalSosObservation(observationId);
+    enqueueChange('sos_observations', 'DELETE', observationId, {
+      id: observationId,
+      userId: currentUserId,
+      deletedAt: new Date().toISOString()
+    });
+    return updated;
   }
 };

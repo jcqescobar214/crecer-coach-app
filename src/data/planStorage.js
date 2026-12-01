@@ -5,6 +5,7 @@ const LOGS_STORAGE_KEY = 'crecer_practice_logs';
 const LEARN_PROGRESS_KEY = 'crecer_learn_progress';
 const COMPLETED_SKILLS_KEY = 'crecer_completed_skills';
 const GRADUATION_STATE_KEY = 'crecer_graduation_state';
+const SOS_OBSERVATIONS_KEY = 'crecer_sos_abc_observations';
 
 export const CANONICAL_SKILL_IDS = [
   'conecta',
@@ -2069,5 +2070,52 @@ export const recordQuizAttempt = (skillId, questionKey, chosenOptionId, isCorrec
     safeSetItem(LEARN_PROGRESS_KEY, current);
   } catch (error) {
     console.error('Error al registrar intento de práctica:', error);
+  }
+};
+
+// --- Observaciones ABC opcionales del módulo SOS (estrictamente aisladas de H1–H10) ---
+// Regla clínica: SOS nunca modifica Mi Plan, Mi Progreso, prácticas ni la Graduación.
+
+export const getSosObservations = () => {
+  return safeGetItem(SOS_OBSERVATIONS_KEY, []);
+};
+
+export const saveSosObservation = (observation) => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const existing = getSosObservations();
+    const newEntry = {
+      id: observation?.id || 'sos_obs_' + Date.now(),
+      createdAt: observation?.createdAt || new Date().toISOString(),
+      sosId: observation?.sosId || null,
+      sosTitle: observation?.sosTitle || '',
+      before: observation?.before || '',
+      during: observation?.during || '',
+      duringList: Array.isArray(observation?.duringList) ? observation.duringList : [],
+      after: observation?.after || '',
+      afterList: Array.isArray(observation?.afterList) ? observation.afterList : [],
+      injury: observation?.injury ?? null,
+      hasPriorityMedicalWarning: Boolean(observation?.hasPriorityMedicalWarning),
+      narrative: observation?.narrative || ''
+    };
+    const updated = [newEntry, ...existing];
+    safeSetItem(SOS_OBSERVATIONS_KEY, updated);
+    return updated;
+  } catch (error) {
+    console.error('Error al guardar observación SOS:', error);
+    return getSosObservations();
+  }
+};
+
+export const deleteSosObservation = (observationId) => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const existing = getSosObservations();
+    const updated = existing.filter((item) => item.id !== observationId);
+    safeSetItem(SOS_OBSERVATIONS_KEY, updated);
+    return updated;
+  } catch (error) {
+    console.error('Error al eliminar observación SOS:', error);
+    return getSosObservations();
   }
 };
