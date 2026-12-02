@@ -5,18 +5,25 @@ import {
   ShieldAlert,
   AlertTriangle,
   CheckCircle2,
-  MessageSquareQuote,
-  Ban,
-  Sparkles,
   Info,
   ClipboardList,
   Trash2,
   X,
   Check,
-  HeartHandshake,
   Search,
   Stethoscope,
-  ArrowLeft
+  ArrowLeft,
+  Target,
+  MessageCircle,
+  Users,
+  HeartPulse,
+  MessageSquareOff,
+  UserMinus,
+  Volume2,
+  Compass,
+  CloudLightning,
+  MapPin,
+  Siren
 } from 'lucide-react';
 import {
   SOS_SITUATIONS,
@@ -33,7 +40,7 @@ import {
 } from '../data/sosBank';
 import { sosObservationsRepository } from '../data/sync/dataRepository';
 
-// Ícono salvavidas fiel al encabezado de Pantalla SOS.jpeg
+// Ícono salvavidas fiel al encabezado de Pantalla SOS.jpeg y SOS 1 Pataleta.docx
 const LifebuoySvg = ({ className = 'w-9 h-9' }) => (
   <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
     <circle cx="32" cy="32" r="27" fill="#FFFFFF" stroke="#E53935" strokeWidth="6" />
@@ -44,6 +51,62 @@ const LifebuoySvg = ({ className = 'w-9 h-9' }) => (
     <circle cx="32" cy="32" r="13" fill="#FFFFFF" stroke="#E53935" strokeWidth="3" />
   </svg>
 );
+
+// Indicador de 3 pasos en la esquina superior derecha (fiel a image3.png e image4.png)
+const SosProgressDots = ({ completedCount = 2 }) => (
+  <div className="flex items-center" aria-label={`Paso ${Math.min(completedCount + 1, 3)} de 3`}>
+    {[0, 1, 2].map((idx) => {
+      const done = idx < completedCount;
+      return (
+        <React.Fragment key={idx}>
+          <span
+            className={`w-5 h-5 rounded-full flex items-center justify-center border-2 transition-colors ${
+              done
+                ? 'bg-[#00A896] border-[#00A896] text-white'
+                : 'bg-white border-[#00A896]'
+            }`}
+          >
+            {done && <Check className="w-3 h-3" strokeWidth={3.2} />}
+          </span>
+          {idx < 2 && <span className="w-3 h-[2.5px] bg-[#00A896]" />}
+        </React.Fragment>
+      );
+    })}
+  </div>
+);
+
+// Badge ilustrado pastel cohesivo para escenas sin fotografía directa en SOS-02 a SOS-06
+const SCENE_BADGE_STYLES = {
+  conflict_toy: { Icon: Users, bg: '#FFEDD5', ring: '#FDBA74', color: '#C2410C' },
+  health_rest: { Icon: HeartPulse, bg: '#FCE7F3', ring: '#F9A8D4', color: '#BE185D' },
+  communication: { Icon: MessageSquareOff, bg: '#DBEAFE', ring: '#93C5FD', color: '#1D4ED8' },
+  separation: { Icon: UserMinus, bg: '#FCE7F3', ring: '#F9A8D4', color: '#9D174D' },
+  scary_stimulus: { Icon: Volume2, bg: '#FFEDD5', ring: '#FDBA74', color: '#C2410C' },
+  new_activity: { Icon: Compass, bg: '#DBEAFE', ring: '#93C5FD', color: '#1D4ED8' },
+  worry: { Icon: CloudLightning, bg: '#EDE9FE', ring: '#C4B5FD', color: '#6D28D9' },
+  medical_urgency: { Icon: Siren, bg: '#FEE2E2', ring: '#FCA5A5', color: '#B91C1C' },
+  missing_search: { Icon: Search, bg: '#FEE2E2', ring: '#FCA5A5', color: '#B91C1C' },
+  reach_place: { Icon: MapPin, bg: '#FEF3C7', ring: '#FCD34D', color: '#B45309' }
+};
+
+const SosSceneBadge = ({ badgeType, compact = false }) => {
+  const cfg = SCENE_BADGE_STYLES[badgeType] || SCENE_BADGE_STYLES.health_rest;
+  const Icon = cfg.Icon;
+  return (
+    <div
+      className={`${
+        compact ? 'w-[96px] h-[64px]' : 'w-[96px] h-[68px]'
+      } rounded-2xl flex items-center justify-center shrink-0`}
+    >
+      <div
+        style={{ backgroundColor: cfg.bg, borderColor: cfg.ring }}
+        className="w-14 h-14 rounded-full border-2 flex items-center justify-center shadow-sm"
+      >
+        <Icon className="w-7 h-7" style={{ color: cfg.color }} strokeWidth={2.2} />
+      </div>
+    </div>
+  );
+};
 
 const SosFlowScreen = ({ onBack }) => {
   const scrollRef = useRef(null);
@@ -65,6 +128,7 @@ const SosFlowScreen = ({ onBack }) => {
 
   const [p3Selection, setP3Selection] = useState(null);
   const [p3Result, setP3Result] = useState(null);
+  const [showTeachSkillDetail, setShowTeachSkillDetail] = useState(false);
 
   // Estado del registro ABC posterior (opcional y descriptivo)
   const [abcStepIndex, setAbcStepIndex] = useState(1); // 1, 2, 3, (4 en SOS-05)
@@ -112,6 +176,7 @@ const SosFlowScreen = ({ onBack }) => {
     setActiveRouteCode(null);
     setP3Selection(null);
     setP3Result(null);
+    setShowTeachSkillDetail(false);
     resetAbcDraft();
     scrollToTop();
   };
@@ -126,6 +191,7 @@ const SosFlowScreen = ({ onBack }) => {
     setActiveRouteCode(null);
     setP3Selection(null);
     setP3Result(null);
+    setShowTeachSkillDetail(false);
     resetAbcDraft();
     setStage('P1');
     scrollToTop();
@@ -136,6 +202,7 @@ const SosFlowScreen = ({ onBack }) => {
     setP1Selection(null);
     setP3Selection(null);
     setP3Result(null);
+    setShowTeachSkillDetail(false);
     resetAbcDraft();
     setStage('P1');
     scrollToTop();
@@ -156,10 +223,11 @@ const SosFlowScreen = ({ onBack }) => {
     scrollToTop();
   };
 
-  // --- Transición P1 ---
-  const handleConfirmP1 = () => {
-    if (!activeSosId || !p1Selection) return;
-    const outcome = resolveSosP1(activeSosId, p1Selection);
+  // --- Transición P1 (soporta toque directo en tarjetas ilustradas o botón Continuar) ---
+  const executeP1Choice = (code) => {
+    if (!activeSosId || !code) return;
+    setP1Selection(code);
+    const outcome = resolveSosP1(activeSosId, code);
 
     if (outcome.action === 'REDIRECT_SOS') {
       handleSelectSituation(outcome.targetSosId, outcome.message);
@@ -233,10 +301,11 @@ const SosFlowScreen = ({ onBack }) => {
     handleOpenImmediateUrgency(outcome.urgencyVariant || 'medical', outcome.message);
   };
 
-  // --- Transición P2 ---
-  const handleConfirmP2 = () => {
-    if (!activeSosId || !p2Selection) return;
-    const outcome = resolveSosP2(activeSosId, p2Selection);
+  // --- Transición P2 (soporta toque directo en tarjetas ilustradas o botón Ver orientación) ---
+  const executeP2Choice = (code) => {
+    if (!activeSosId || !code) return;
+    setP2Selection(code);
+    const outcome = resolveSosP2(activeSosId, code);
     if (outcome.action === 'SHOW_ORIENTATION') {
       setActiveRouteCode(outcome.routeCode);
       setStage('ORIENTATION');
@@ -259,6 +328,7 @@ const SosFlowScreen = ({ onBack }) => {
       handleOpenImmediateUrgency(outcome.urgencyVariant || 'medical', outcome.message);
       return;
     }
+    setShowTeachSkillDetail(false);
     setP3Result(outcome);
     setStage('P3_RESULT');
     scrollToTop();
@@ -359,6 +429,130 @@ const SosFlowScreen = ({ onBack }) => {
   };
 
   // =========================================================================
+  // ENCABEZADO VISUAL CON ONDA CELESTE (Fiel a Pantalla SOS.jpeg e image1..4.png)
+  // =========================================================================
+  const renderWaveHeader = ({ pillText, stepperDone = null, showExit = false }) => (
+    <div className="relative pt-3.5 pb-4 px-4 bg-gradient-to-b from-[#DFEFFD] via-[#ECF6FE] to-[#F7FBFF]">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleHeaderBack}
+          aria-label="Volver"
+          className="w-9 h-9 rounded-full bg-white/85 hover:bg-white flex items-center justify-center text-[#0F2942] shadow-sm border border-sky-100 transition-colors cursor-pointer shrink-0"
+        >
+          <ChevronLeft className="w-5 h-5" strokeWidth={2.6} />
+        </button>
+
+        <div className="flex items-center gap-2">
+          <LifebuoySvg className="w-8 h-8 drop-shadow-sm shrink-0" />
+          <span className="text-[28px] font-black tracking-tight text-[#0F2942] leading-none">
+            SOS
+          </span>
+        </div>
+
+        <div className="min-w-[76px] flex justify-end items-center gap-1.5">
+          {stepperDone !== null ? (
+            <SosProgressDots completedCount={stepperDone} />
+          ) : showExit ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="flex items-center gap-1 text-[11.5px] font-bold px-2.5 py-1.5 rounded-full bg-white/85 hover:bg-white text-[#0F2942] border border-sky-100 shadow-sm cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+              <span>Salir</span>
+            </button>
+          ) : (
+            <div className="w-9 h-9" />
+          )}
+        </div>
+      </div>
+
+      {pillText && (
+        <div className="mt-2 flex justify-center">
+          <div className="px-4 py-1 rounded-full bg-white/95 border border-sky-100 shadow-sm text-[13px] font-extrabold text-[#0F2942] text-center">
+            {pillText}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // Franja inferior violeta «Recuerda» (fiel a Pantalla SOS.jpeg, image1.png e image2.png)
+  const renderRememberFooter = (text) => (
+    <div className="mt-4 rounded-[18px] bg-[#EFEAFE] border border-[#DDD4FB] px-3.5 py-3 flex items-center gap-3">
+      <div className="flex items-center gap-2 shrink-0 pr-2.5 border-r border-[#C9B9F8]">
+        <span className="w-6 h-6 rounded-full bg-[#8B6CE8] text-white flex items-center justify-center">
+          <Info className="w-3.5 h-3.5" strokeWidth={2.8} />
+        </span>
+      </div>
+      <p className="text-[12px] text-[#0F2942]/95 leading-snug">
+        <strong className="font-extrabold">Recuerda:</strong> {text}
+      </p>
+    </div>
+  );
+
+  // Encabezado compacto rojo para pantallas de urgencia/protección/extravío
+  const renderDangerTopBar = (subtitleOverride) => (
+    <div className="sticky top-0 z-20 px-4 py-3 flex items-center justify-between border-b bg-red-700 text-white border-red-800">
+      <button
+        type="button"
+        onClick={handleHeaderBack}
+        className="flex items-center gap-1 text-sm font-bold text-white/95 hover:text-white cursor-pointer"
+      >
+        <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
+        <span>Volver</span>
+      </button>
+
+      <div className="text-center px-2 min-w-0">
+        <div className="text-[11px] font-black uppercase tracking-wider text-red-100">
+          {activeSos ? `SOS · ${activeSos.code}` : 'SOS · Seguridad'}
+        </div>
+        <div className="text-[13px] font-extrabold truncate">
+          {subtitleOverride || activeSos?.title || 'Intervención inmediata'}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+        <span>Salir</span>
+      </button>
+    </div>
+  );
+
+  // Franja compacta de escape rápido a seguridad (siempre accesible en P2/Orientación/P3)
+  const renderSafetyEscapeBar = () => (
+    <div className="rounded-2xl bg-red-50/90 border border-red-200/80 px-3 py-2 flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
+        <span className="text-[11.5px] font-bold text-red-900 leading-tight">
+          ¿Cambió la seguridad?
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => handleReopenP1('Volviste a comprobar la seguridad primero.')}
+          className="px-2.5 py-1 rounded-full bg-white border border-red-200 text-[11px] font-extrabold text-red-700 hover:bg-red-100 cursor-pointer"
+        >
+          Revisar P1
+        </button>
+        <button
+          type="button"
+          onClick={() => handleOpenImmediateUrgency('general')}
+          className="px-2.5 py-1 rounded-full bg-red-600 text-[11px] font-extrabold text-white hover:bg-red-700 cursor-pointer"
+        >
+          Urgencia
+        </button>
+      </div>
+    </div>
+  );
+
+  // =========================================================================
   // RENDER · PANTALLA 1: MENÚ SOS (Fiel a Pantalla SOS.jpeg)
   // =========================================================================
   if (stage === 'MENU') {
@@ -367,7 +561,6 @@ const SosFlowScreen = ({ onBack }) => {
         ref={scrollRef}
         className="flex flex-col min-h-full bg-gradient-to-b from-[#E5F2FE] via-[#F7FBFF] to-white pb-8"
       >
-        {/* Encabezado SOS con salvavidas */}
         <div className="relative pt-4 pb-5 px-4">
           <div className="flex items-center justify-between">
             <button
@@ -411,7 +604,6 @@ const SosFlowScreen = ({ onBack }) => {
           </div>
         </div>
 
-        {/* Contenido principal en tarjeta blanca suave */}
         <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-5 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)]">
           <div className="text-center mb-4">
             <h1 className="text-[22px] font-extrabold text-[#0F2942] leading-tight">
@@ -459,20 +651,7 @@ const SosFlowScreen = ({ onBack }) => {
             ))}
           </div>
 
-          {/* Franja inferior Recuerda */}
-          <div className="mt-5 rounded-[18px] bg-[#EFEAFE] border border-[#DDD4FB] px-3.5 py-3 flex items-center gap-3">
-            <div className="flex items-center gap-2 shrink-0 pr-2.5 border-r border-[#C9B9F8]">
-              <span className="w-6 h-6 rounded-full bg-[#8B6CE8] text-white flex items-center justify-center">
-                <Info className="w-3.5 h-3.5" strokeWidth={2.8} />
-              </span>
-              <span className="text-[13.5px] font-extrabold text-[#0F2942]">
-                {SOS_MENU_COPY.rememberLabel}
-              </span>
-            </div>
-            <p className="text-[12px] text-[#0F2942]/90 leading-snug font-medium">
-              {SOS_MENU_COPY.rememberText}
-            </p>
-          </div>
+          {renderRememberFooter(SOS_MENU_COPY.rememberText)}
         </div>
       </div>
     );
@@ -484,33 +663,16 @@ const SosFlowScreen = ({ onBack }) => {
   if (stage === 'HISTORY') {
     return (
       <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        <div className="sticky top-0 z-20 bg-white border-b border-slate-100 px-4 py-3.5 flex items-center justify-between">
-          <button
-            type="button"
-            onClick={resetToMenu}
-            className="flex items-center gap-1 text-[#0F2942] font-bold text-sm cursor-pointer"
-          >
-            <ChevronLeft className="w-5 h-5" />
-            <span>Menú SOS</span>
-          </button>
-          <span className="text-sm font-extrabold text-[#0F2942]">Mis observaciones</span>
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
-          >
-            Salir
-          </button>
-        </div>
+        {renderWaveHeader({ pillText: 'Mis observaciones ABC', showExit: true })}
 
-        <div className="p-4 space-y-3">
+        <div className="flex-1 bg-white rounded-t-[26px] p-4 space-y-3">
           <div className="rounded-2xl bg-sky-50 border border-sky-100 p-3.5 text-xs text-[#0F2942] leading-relaxed">
             Estas observaciones son únicamente descriptivas y te ayudan a reconocer patrones si se
             repiten. <strong>No diagnostican ni modifican tu progreso en las 10 habilidades.</strong>
           </div>
 
           {savedObservations.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-100 p-6 text-center text-sm text-slate-500">
+            <div className="bg-slate-50 rounded-2xl border border-slate-100 p-6 text-center text-sm text-slate-500">
               Aún no tienes observaciones guardadas.
             </div>
           ) : (
@@ -521,7 +683,7 @@ const SosFlowScreen = ({ onBack }) => {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-[#0F2942] text-[11px] font-extrabold">
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#EFEAFE] text-[#0F2942] text-[11px] font-extrabold">
                       {obs.sosId} · {obs.sosTitle}
                     </span>
                     <p className="text-[11px] text-slate-400 mt-0.5">
@@ -573,103 +735,99 @@ const SosFlowScreen = ({ onBack }) => {
   }
 
   // =========================================================================
-  // ENCABEZADO COMPARTIDO DE FLUJO ACTIVO
-  // =========================================================================
-  const showSafetyEscapeBar = [
-    'P2',
-    'ORIENTATION',
-    'P3',
-    'P3_RESULT'
-  ].includes(stage);
-
-  const renderTopBar = (subtitleOverride = null, isDanger = false) => (
-    <div
-      className={`sticky top-0 z-20 px-4 py-3 flex items-center justify-between border-b ${
-        isDanger
-          ? 'bg-red-700 text-white border-red-800'
-          : 'bg-white text-[#0F2942] border-slate-100'
-      }`}
-    >
-      <button
-        type="button"
-        onClick={handleHeaderBack}
-        className={`flex items-center gap-1 text-sm font-bold cursor-pointer ${
-          isDanger ? 'text-white/95 hover:text-white' : 'text-[#0F2942]'
-        }`}
-      >
-        <ChevronLeft className="w-5 h-5" strokeWidth={2.5} />
-        <span>Volver</span>
-      </button>
-
-      <div className="text-center px-2 min-w-0">
-        <div
-          className={`text-[11px] font-black uppercase tracking-wider ${
-            isDanger ? 'text-red-100' : 'text-red-600'
-          }`}
-        >
-          {activeSos ? `SOS · ${activeSos.code}` : 'SOS · Seguridad'}
-        </div>
-        <div className="text-[13px] font-extrabold truncate">
-          {subtitleOverride || activeSos?.title || 'Intervención inmediata'}
-        </div>
-      </div>
-
-      <button
-        type="button"
-        onClick={onBack}
-        className={`flex items-center gap-1 text-xs font-bold px-2.5 py-1.5 rounded-full cursor-pointer ${
-          isDanger
-            ? 'bg-white/15 hover:bg-white/25 text-white'
-            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-        }`}
-      >
-        <X className="w-3.5 h-3.5" />
-        <span>Salir</span>
-      </button>
-    </div>
-  );
-
-  const renderSafetyEscapeBar = () => {
-    if (!showSafetyEscapeBar) return null;
-    return (
-      <div className="px-4 pt-3">
-        <div className="rounded-2xl bg-red-50/90 border border-red-200/80 px-3 py-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-            <span className="text-[11.5px] font-bold text-red-900 leading-tight">
-              ¿Cambió la seguridad o hay peligro?
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => handleReopenP1('Volviste a comprobar la seguridad primero.')}
-              className="px-2.5 py-1 rounded-full bg-white border border-red-200 text-[11px] font-extrabold text-red-700 hover:bg-red-100 cursor-pointer"
-            >
-              Revisar P1
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenImmediateUrgency('general')}
-              className="px-2.5 py-1 rounded-full bg-red-600 text-[11px] font-extrabold text-white hover:bg-red-700 cursor-pointer"
-            >
-              Urgencia
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // =========================================================================
   // RENDER · P1: COMPROBACIÓN DE SEGURIDAD OBLIGATORIA
   // =========================================================================
   if (stage === 'P1' && activeSos) {
-    return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar()}
+    const isIllustratedP1 = Boolean(activeSos.p1.directTapCards);
 
-        <div className="p-4 space-y-4">
+    if (isIllustratedP1) {
+      return (
+        <div
+          ref={scrollRef}
+          className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+        >
+          {renderWaveHeader({ pillText: activeSos.title, showExit: true })}
+
+          <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-5 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)] space-y-3.5">
+            {redirectNotice && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                <p className="text-[13px] font-semibold text-amber-950 leading-snug">
+                  {redirectNotice}
+                </p>
+              </div>
+            )}
+
+            <div className="text-center px-1">
+              <h1 className="text-[22px] font-extrabold text-[#0F2942] leading-tight">
+                {activeSos.p1.question}
+              </h1>
+              {activeSos.p1.hint && (
+                <p className="text-[13px] text-slate-600 mt-1 leading-snug">
+                  {activeSos.p1.hint}
+                </p>
+              )}
+            </div>
+
+            {/* 4 tarjetas pastel ilustradas de toque directo (fiel a image1.png) */}
+            <div className="space-y-2.5 pt-1">
+              {activeSos.p1.options.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => executeP1Choice(opt.code)}
+                  style={{
+                    backgroundColor: opt.cardBg || '#F8FAFC',
+                    borderColor: opt.cardBorder || '#E2E8F0'
+                  }}
+                  className="group w-full flex items-center gap-3 p-3 rounded-[22px] border text-left transition-all duration-150 hover:shadow-md active:scale-[0.985] cursor-pointer"
+                >
+                  {opt.image ? (
+                    <div className="w-[96px] h-[68px] rounded-2xl overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src={opt.image}
+                        alt={opt.shortTitle || opt.label}
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+                      />
+                    </div>
+                  ) : opt.iconBadge ? (
+                    <SosSceneBadge badgeType={opt.iconBadge} />
+                  ) : null}
+
+                  <div className="flex-1 min-w-0">
+                    {opt.shortTitle && (
+                      <div className="text-[16px] font-extrabold text-[#0F2942] leading-tight">
+                        {opt.shortTitle}
+                      </div>
+                    )}
+                    <div className="text-[12.5px] text-slate-700 leading-snug mt-0.5">
+                      {opt.label}
+                    </div>
+                  </div>
+
+                  <ChevronRight
+                    className="w-5 h-5 text-[#0F2942]/70 group-hover:translate-x-0.5 transition-transform shrink-0"
+                    strokeWidth={2.6}
+                  />
+                </button>
+              ))}
+            </div>
+
+            {activeSos.p1.rememberText && renderRememberFooter(activeSos.p1.rememberText)}
+          </div>
+        </div>
+      );
+    }
+
+    // Flujo P1 estándar para SOS-02 a SOS-06 (con encabezado wave coherente)
+    return (
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-[#F8FAFC] pb-8"
+      >
+        {renderWaveHeader({ pillText: activeSos.title, showExit: true })}
+
+        <div className="flex-1 bg-[#F8FAFC] rounded-t-[28px] p-4 space-y-4">
           {redirectNotice && (
             <div className="rounded-2xl bg-amber-50 border border-amber-300 p-3.5 flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -725,8 +883,8 @@ const SosFlowScreen = ({ onBack }) => {
             <button
               type="button"
               disabled={!p1Selection}
-              onClick={handleConfirmP1}
-              className={`mt-5 w-full py-3.5 rounded-2xl font-extrabold text-[15px] transition-all cursor-pointer ${
+              onClick={() => executeP1Choice(p1Selection)}
+              className={`mt-5 w-full py-3.5 rounded-full font-extrabold text-[15px] transition-all cursor-pointer ${
                 p1Selection
                   ? 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md shadow-teal-600/20'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -746,7 +904,7 @@ const SosFlowScreen = ({ onBack }) => {
   if (stage === 'MEDICAL_TRIAGE' && activeSos?.medicalTriage) {
     return (
       <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar('Comprobación de síntomas')}
+        {renderWaveHeader({ pillText: activeSos.title, showExit: true })}
 
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-[24px] border border-amber-200 p-5 shadow-sm space-y-4">
@@ -790,7 +948,7 @@ const SosFlowScreen = ({ onBack }) => {
     const card = activeSos.protectionCard;
     return (
       <div ref={scrollRef} className="flex flex-col min-h-full bg-[#FFF8F6] pb-8">
-        {renderTopBar('Protección inmediata', true)}
+        {renderDangerTopBar('Protección inmediata')}
 
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-[24px] border-2 border-red-200 p-5 shadow-sm space-y-4">
@@ -804,14 +962,16 @@ const SosFlowScreen = ({ onBack }) => {
               </h2>
             </div>
 
-            {/* HAZ ESTO AHORA */}
             <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-2.5">
               <div className="text-xs font-black uppercase tracking-wider text-emerald-800">
                 Haz esto ahora
               </div>
               <ol className="space-y-2">
                 {card.doNow.map((step, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-[13.5px] text-[#0F2942] leading-snug">
+                  <li
+                    key={i}
+                    className="flex items-start gap-2.5 text-[13.5px] text-[#0F2942] leading-snug"
+                  >
                     <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                       {i + 1}
                     </span>
@@ -821,7 +981,6 @@ const SosFlowScreen = ({ onBack }) => {
               </ol>
             </div>
 
-            {/* PUEDES DECIR */}
             <div className="rounded-2xl bg-sky-50 border border-sky-200 p-4">
               <div className="text-xs font-black uppercase tracking-wider text-sky-800 mb-1">
                 Puedes decir
@@ -831,7 +990,6 @@ const SosFlowScreen = ({ onBack }) => {
               </p>
             </div>
 
-            {/* EVITA */}
             <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4">
               <div className="text-xs font-black uppercase tracking-wider text-amber-800 mb-1">
                 Evita
@@ -845,12 +1003,11 @@ const SosFlowScreen = ({ onBack }) => {
               </p>
             )}
 
-            {/* Controles obligatorios */}
             <div className="space-y-2.5 pt-1">
               <button
                 type="button"
                 onClick={() => handleProtectionAction('SAFE')}
-                className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] shadow-md cursor-pointer"
+                className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] shadow-md cursor-pointer"
               >
                 {card.safeButtonLabel}
               </button>
@@ -859,7 +1016,7 @@ const SosFlowScreen = ({ onBack }) => {
                 <button
                   type="button"
                   onClick={() => handleProtectionAction('MISSING')}
-                  className="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-[15px] cursor-pointer"
+                  className="w-full py-3.5 rounded-full bg-red-600 hover:bg-red-700 text-white font-extrabold text-[15px] cursor-pointer"
                 >
                   {card.missingButtonLabel}
                 </button>
@@ -868,7 +1025,7 @@ const SosFlowScreen = ({ onBack }) => {
               <button
                 type="button"
                 onClick={() => handleProtectionAction('DANGER')}
-                className="w-full py-3 rounded-2xl bg-red-50 hover:bg-red-100 border-2 border-red-300 text-red-800 font-extrabold text-[14px] cursor-pointer"
+                className="w-full py-3 rounded-full bg-red-50 hover:bg-red-100 border-2 border-red-300 text-red-800 font-extrabold text-[14px] cursor-pointer"
               >
                 {card.dangerButtonLabel}
               </button>
@@ -890,7 +1047,7 @@ const SosFlowScreen = ({ onBack }) => {
 
     return (
       <div ref={scrollRef} className="flex flex-col min-h-full bg-red-50 pb-8">
-        {renderTopBar('Urgencia', true)}
+        {renderDangerTopBar('Urgencia')}
 
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-[24px] border-2 border-red-300 p-5 shadow-md space-y-4">
@@ -907,9 +1064,17 @@ const SosFlowScreen = ({ onBack }) => {
             <div className="rounded-2xl bg-red-50 border border-red-200 p-4 space-y-2 text-[13.5px] text-red-950">
               <p className="font-bold">Indicaciones inmediatas:</p>
               <ul className="list-disc pl-5 space-y-1.5 leading-snug">
-                <li>No continúes respondiendo preguntas de la aplicación mientras exista peligro.</li>
-                <li>Pide ayuda presencial a un adulto cercano y contacta los servicios locales de emergencia.</li>
-                <li>Si sospechas lesión importante, evita moverlo innecesariamente salvo para apartarlo de un peligro inmediato.</li>
+                <li>
+                  No continúes respondiendo preguntas de la aplicación mientras exista peligro.
+                </li>
+                <li>
+                  Pide ayuda presencial a un adulto cercano y contacta los servicios locales de
+                  emergencia.
+                </li>
+                <li>
+                  Si sospechas lesión importante, evita moverlo innecesariamente salvo para
+                  apartarlo de un peligro inmediato.
+                </li>
               </ul>
             </div>
 
@@ -923,7 +1088,7 @@ const SosFlowScreen = ({ onBack }) => {
                 <button
                   type="button"
                   onClick={() => handleReopenP1()}
-                  className="w-full py-3.5 rounded-2xl bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[14.5px] cursor-pointer"
+                  className="w-full py-3.5 rounded-full bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[14.5px] cursor-pointer"
                 >
                   Volver a comprobar seguridad (P1)
                 </button>
@@ -931,7 +1096,7 @@ const SosFlowScreen = ({ onBack }) => {
               <button
                 type="button"
                 onClick={onBack}
-                className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
+                className="w-full py-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
               >
                 Salir de SOS
               </button>
@@ -948,7 +1113,7 @@ const SosFlowScreen = ({ onBack }) => {
   if (stage === 'MISSING_CHILD') {
     return (
       <div ref={scrollRef} className="flex flex-col min-h-full bg-red-50 pb-8">
-        {renderTopBar('Extravío · Búsqueda inmediata', true)}
+        {renderDangerTopBar('Extravío · Búsqueda inmediata')}
 
         <div className="p-4 space-y-4">
           <div className="bg-white rounded-[24px] border-2 border-red-400 p-5 shadow-md space-y-4">
@@ -991,14 +1156,14 @@ const SosFlowScreen = ({ onBack }) => {
                     'Continúa únicamente cuando tu hijo haya sido localizado y esté a salvo.'
                   )
                 }
-                className="w-full py-3.5 rounded-2xl bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[14.5px] cursor-pointer"
+                className="w-full py-3.5 rounded-full bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[14.5px] cursor-pointer"
               >
                 Volver solo cuando esté a salvo
               </button>
               <button
                 type="button"
                 onClick={onBack}
-                className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
+                className="w-full py-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
               >
                 Salir de SOS
               </button>
@@ -1013,12 +1178,103 @@ const SosFlowScreen = ({ onBack }) => {
   // RENDER · P2: ANTECEDENTE OBSERVABLE (5 OPCIONES A–E)
   // =========================================================================
   if (stage === 'P2' && activeSos) {
-    return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar()}
-        {renderSafetyEscapeBar()}
+    const isIllustratedP2 = Boolean(activeSos.p2.directTapCards);
 
-        <div className="p-4 space-y-3.5">
+    if (isIllustratedP2) {
+      return (
+        <div
+          ref={scrollRef}
+          className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+        >
+          {renderWaveHeader({ pillText: activeSos.title, stepperDone: 1 })}
+
+          <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-5 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)] space-y-3">
+            {p1SafetyNote && (
+              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 text-[12.5px] font-semibold text-amber-950 leading-snug">
+                {p1SafetyNote}
+              </div>
+            )}
+
+            {activeSosId === 'SOS-05' && p1Banner && (
+              <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3 text-[12.5px] font-semibold text-teal-950 leading-snug">
+                {p1Banner}
+              </div>
+            )}
+
+            <div className="text-center px-1">
+              <h1 className="text-[22px] font-extrabold text-[#0F2942] leading-tight">
+                {activeSos.p2.question}
+              </h1>
+              {activeSos.p2.hint && (
+                <p className="text-[13px] text-slate-600 mt-1 leading-snug">
+                  {activeSos.p2.hint}
+                </p>
+              )}
+            </div>
+
+            {/* 5 tarjetas pastel ilustradas de toque directo (fiel a image2.png) */}
+            <div className="space-y-2.5 pt-1">
+              {activeSos.p2.options.map((opt) => (
+                <button
+                  key={opt.code}
+                  type="button"
+                  onClick={() => executeP2Choice(opt.code)}
+                  style={{
+                    backgroundColor: opt.cardBg || '#F8FAFC',
+                    borderColor: opt.cardBorder || '#E2E8F0'
+                  }}
+                  className="group w-full flex items-center gap-3 p-2.5 pr-3 rounded-[20px] border text-left transition-all duration-150 hover:shadow-md active:scale-[0.985] cursor-pointer"
+                >
+                  {opt.image ? (
+                    <div className="w-[100px] h-[64px] rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                      <img
+                        src={opt.image}
+                        alt={opt.shortTitle || opt.label}
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-200"
+                      />
+                    </div>
+                  ) : opt.iconBadge ? (
+                    <SosSceneBadge badgeType={opt.iconBadge} compact />
+                  ) : null}
+
+                  <div className="flex-1 min-w-0">
+                    {opt.shortTitle && (
+                      <div className="text-[15.5px] font-extrabold text-[#0F2942] leading-tight">
+                        {opt.shortTitle}
+                      </div>
+                    )}
+                    <div className="text-[12px] text-slate-700 leading-snug mt-0.5">
+                      {opt.label}
+                    </div>
+                  </div>
+
+                  <ChevronRight
+                    className="w-5 h-5 text-[#0F2942]/70 group-hover:translate-x-0.5 transition-transform shrink-0"
+                    strokeWidth={2.6}
+                  />
+                </button>
+              ))}
+            </div>
+
+            {activeSos.p2.rememberText && renderRememberFooter(activeSos.p2.rememberText)}
+
+            <div className="pt-1">{renderSafetyEscapeBar()}</div>
+          </div>
+        </div>
+      );
+    }
+
+    // P2 estándar para SOS-02..06
+    return (
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-[#F8FAFC] pb-8"
+      >
+        {renderWaveHeader({ pillText: activeSos.title, stepperDone: 1 })}
+
+        <div className="flex-1 bg-[#F8FAFC] rounded-t-[28px] p-4 space-y-3.5">
+          {renderSafetyEscapeBar()}
+
           {p1Banner && (
             <div className="rounded-2xl bg-teal-50 border border-teal-200 p-3.5 text-[13px] font-semibold text-teal-950 leading-snug">
               {p1Banner}
@@ -1076,8 +1332,8 @@ const SosFlowScreen = ({ onBack }) => {
             <button
               type="button"
               disabled={!p2Selection}
-              onClick={handleConfirmP2}
-              className={`mt-5 w-full py-3.5 rounded-2xl font-extrabold text-[15px] transition-all cursor-pointer ${
+              onClick={() => executeP2Choice(p2Selection)}
+              className={`mt-5 w-full py-3.5 rounded-full font-extrabold text-[15px] transition-all cursor-pointer ${
                 p2Selection
                   ? 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md shadow-teal-600/20'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -1092,141 +1348,296 @@ const SosFlowScreen = ({ onBack }) => {
   }
 
   // =========================================================================
-  // RENDER · TARJETA DE ORIENTACIÓN (30 RUTAS · 4 BLOQUES LITERALES)
+  // RENDER · TARJETA DE ORIENTACIÓN VISUAL (Fiel a image3.png para SOS-01 y adaptable)
   // =========================================================================
   if (stage === 'ORIENTATION' && activeSos && activeRoute) {
-    return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar(`Ruta ${activeRoute.code} · Orientación`)}
-        {renderSafetyEscapeBar()}
+    const hasVisualRoute = Boolean(activeRoute.doNowStructured);
 
-        <div className="p-4 space-y-3.5">
-          {/* Título de ruta */}
-          <div className="px-1">
-            <span
+    if (hasVisualRoute) {
+      return (
+        <div
+          ref={scrollRef}
+          className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+        >
+          {renderWaveHeader({ pillText: activeSos.title, stepperDone: 2 })}
+
+          <div className="flex-1 bg-white rounded-t-[28px] px-3.5 pt-4 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)] space-y-3.5">
+            {/* Tarjeta superior en tono pastel del SOS: Situación identificada (fiel a image3.png) */}
+            <div
               style={{
-                backgroundColor: activeSos.theme.badgeBg,
-                color: activeSos.theme.accentText
+                backgroundColor: activeSos.theme.cardBg,
+                borderColor: activeSos.theme.cardBorder
               }}
-              className="inline-block px-3 py-1 rounded-full text-[11.5px] font-extrabold"
+              className="rounded-[22px] border p-3 flex items-center gap-3"
             >
-              {activeSos.title} · Ruta {activeRoute.code}
-            </span>
-            <h2 className="text-[20px] font-extrabold text-[#0F2942] mt-1.5 leading-tight">
-              {activeRoute.title}
-            </h2>
-          </div>
-
-          {/* Bloque 1: HAZ ESTO AHORA */}
-          <div className="bg-white rounded-[22px] border border-emerald-200 p-4 shadow-sm space-y-3">
-            <div className="flex items-center gap-2 text-emerald-700">
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
-              <h3 className="text-xs font-black uppercase tracking-wider">Haz esto ahora</h3>
+              <div className="w-[92px] h-[64px] rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                <img
+                  src={activeRoute.heroImage || activeSos.image}
+                  alt={activeSos.title}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              <div
+                style={{ borderColor: activeSos.theme.cardBorder }}
+                className="border-l pl-3 min-w-0"
+              >
+                <div className="text-[11.5px] font-semibold text-[#0F2942]/80">
+                  Situación identificada:
+                </div>
+                <div className="text-[16px] font-extrabold text-[#0F2942] leading-tight mt-0.5">
+                  {activeRoute.situationHeadline || activeRoute.title}
+                </div>
+              </div>
             </div>
-            <ol className="space-y-2.5">
-              {activeRoute.doNow.map((step, idx) => (
-                <li
-                  key={idx}
-                  className="flex items-start gap-2.5 text-[14px] text-[#0F2942] leading-snug"
-                >
-                  <span className="w-6 h-6 rounded-full bg-emerald-600 text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
-                    {idx + 1}
-                  </span>
-                  <span className="font-medium">{step}</span>
-                </li>
-              ))}
-            </ol>
-          </div>
 
-          {/* Bloque 2: PUEDES DECIR */}
-          <div className="rounded-[22px] bg-[#EEF6FF] border border-sky-200 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-sky-800">
-              <MessageSquareQuote className="w-5 h-5 shrink-0" />
-              <h3 className="text-xs font-black uppercase tracking-wider">Puedes decir</h3>
+            {/* Bloque central en 2 columnas fiel a image3.png (se apila limpio en pantallas muy angostas) */}
+            <div className="grid grid-cols-1 min-[375px]:grid-cols-[1.12fr_0.88fr] gap-3 items-stretch">
+              {/* Columna izquierda: ¿Qué hacer ahora? con línea vertical numerada 1-2-3 */}
+              <div className="rounded-[22px] bg-[#EEF8F2] border border-[#D4EEDF] p-3.5 flex flex-col">
+                <div className="inline-flex self-start px-3.5 py-1 rounded-full bg-[#00A896] text-white text-[13px] font-extrabold shadow-sm mb-3">
+                  ¿Qué hacer ahora?
+                </div>
+
+                <div className="relative space-y-3 flex-1">
+                  {/* Línea conectora vertical */}
+                  <div
+                    className="absolute left-[13px] top-3 bottom-3 w-[2px] bg-[#00A896]/40"
+                    aria-hidden="true"
+                  />
+                  {activeRoute.doNowStructured.map((step, idx) => (
+                    <div key={idx} className="relative flex items-start gap-2.5">
+                      <span className="relative z-10 w-7 h-7 rounded-full bg-[#00A896] text-white text-[13px] font-black flex items-center justify-center shrink-0 shadow-sm">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-extrabold text-[#0F2942] leading-snug">
+                          {step.heading}
+                        </div>
+                        <p className="text-[12px] text-slate-700 leading-snug mt-0.5">
+                          {step.detail}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Columna derecha: Puedes decir + Evita */}
+              <div className="flex flex-col gap-3">
+                {/* Puedes decir */}
+                <div className="rounded-[22px] bg-[#E6F4FE] border border-[#C7E4FC] p-3 flex flex-col">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <span className="w-6 h-6 rounded-full bg-[#00A896] text-white flex items-center justify-center shrink-0">
+                      <MessageCircle className="w-3.5 h-3.5" strokeWidth={2.6} />
+                    </span>
+                    <span className="text-[14px] font-extrabold text-[#0F2942]">
+                      Puedes decir
+                    </span>
+                  </div>
+                  <div className="rounded-2xl bg-white p-3 shadow-sm border border-sky-100">
+                    <p className="text-[12.5px] italic font-bold text-[#0F2942] leading-snug">
+                      “{activeRoute.canSay}”
+                    </p>
+                  </div>
+                </div>
+
+                {/* Evita */}
+                <div className="rounded-[22px] bg-[#FFF8E6] border border-[#FBE6B7] p-3 flex-1">
+                  <div className="flex items-center gap-1.5 mb-2">
+                    <span className="w-6 h-6 rounded-full bg-[#E53935] text-white flex items-center justify-center shrink-0">
+                      <X className="w-3.5 h-3.5" strokeWidth={3} />
+                    </span>
+                    <span className="text-[14px] font-extrabold text-[#0F2942]">Evita</span>
+                  </div>
+                  <ul className="space-y-1.5 pl-3.5 list-disc text-[12px] font-medium text-[#0F2942]/90 leading-snug">
+                    {(activeRoute.avoidItems || [activeRoute.avoid]).map((item, i) => (
+                      <li key={i}>{item}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
             </div>
-            <p className="text-[15px] font-bold text-[#0F2942] leading-snug">
-              «{activeRoute.canSay}»
-            </p>
-          </div>
 
-          {/* Bloque 3: EVITA */}
-          <div className="rounded-[22px] bg-amber-50/90 border border-amber-200 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-amber-800">
-              <Ban className="w-5 h-5 shrink-0" />
-              <h3 className="text-xs font-black uppercase tracking-wider">Evita</h3>
+            {/* Tarjeta inferior lavanda: ¿Qué habilidad le enseñas? (fiel a image3.png) */}
+            <div className="rounded-[22px] bg-[#EFEAFE] border border-[#DBD0FA] p-3.5 flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-white/75 flex items-center justify-center shrink-0 text-[#7C3AED]">
+                <Target className="w-7 h-7" strokeWidth={2.2} />
+              </div>
+              <div className="border-l border-[#CBB9F6] pl-3 min-w-0">
+                <div className="text-[14.5px] font-extrabold text-[#0F2942]">
+                  ¿Qué habilidad le enseñas?
+                </div>
+                <p className="text-[12.5px] text-[#0F2942]/90 leading-snug mt-0.5">
+                  {activeRoute.skillToTeach}
+                </p>
+                {activeRoute.clinicalAdvice && (
+                  <p className="text-[11.5px] text-[#5B21B6] leading-snug mt-1.5 pt-1.5 border-t border-[#D7C8F8]">
+                    <strong>Atención clínica:</strong> {activeRoute.clinicalAdvice}
+                  </p>
+                )}
+              </div>
             </div>
-            <p className="text-[13.5px] font-medium text-amber-950 leading-snug">
-              {activeRoute.avoid}
-            </p>
-          </div>
 
-          {/* Bloque 4: ¿QUÉ HABILIDAD LE ENSEÑAS? */}
-          <div className="rounded-[22px] bg-[#F5F3FF] border border-violet-200 p-4 space-y-2">
-            <div className="flex items-center gap-2 text-violet-800">
-              <Sparkles className="w-5 h-5 shrink-0" />
-              <h3 className="text-xs font-black uppercase tracking-wider">
-                ¿Qué habilidad le enseñas? (después)
-              </h3>
-            </div>
-            <p className="text-[13.5px] font-medium text-[#0F2942] leading-snug">
-              {activeRoute.skillToTeach}
-            </p>
-            {activeRoute.clinicalAdvice && (
-              <p className="text-[12px] text-violet-900/90 pt-1 border-t border-violet-200/70 leading-snug">
-                <strong>Atención clínica:</strong> {activeRoute.clinicalAdvice}
-              </p>
-            )}
-          </div>
-
-          {/* Acciones */}
-          <div className="space-y-2.5 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setP3Selection(null);
-                setStage('P3');
-                scrollToTop();
-              }}
-              className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] shadow-md shadow-teal-600/20 cursor-pointer"
-            >
-              ¿Cómo está tu hijo ahora?
-            </button>
-
-            <div className="grid grid-cols-2 gap-2.5">
+            {/* Botón principal pill verde-agua «Continuar >» (fiel a image3.png) */}
+            <div className="pt-1 space-y-2.5">
               <button
                 type="button"
                 onClick={() => {
-                  setStage('P2');
+                  setP3Selection(null);
+                  setStage('P3');
                   scrollToTop();
                 }}
-                className="py-3 rounded-2xl bg-white border border-slate-200 text-[#0F2942] font-bold text-[13px] hover:bg-slate-50 cursor-pointer"
+                className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[16px] shadow-md shadow-teal-600/20 flex items-center justify-center gap-1.5 transition-all active:scale-[0.99] cursor-pointer"
               >
-                Cambiar qué pasó
+                <span>Continuar</span>
+                <ChevronRight className="w-5 h-5" strokeWidth={2.8} />
               </button>
-              <button
-                type="button"
-                onClick={onBack}
-                className="py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-[13px] hover:bg-slate-200 cursor-pointer"
-              >
-                Cerrar SOS
-              </button>
+
+              {renderSafetyEscapeBar()}
             </div>
           </div>
         </div>
-      </div>
-    );
+      );
+    }
+    return null;
   }
 
   // =========================================================================
-  // RENDER · P3: SEGUIMIENTO OPCIONAL (4 OPCIONES A–D)
+  // RENDER · P3: SEGUIMIENTO OPCIONAL (Fiel a image4.png con avatares circulares)
   // =========================================================================
   if (stage === 'P3' && activeSos) {
-    return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar('Seguimiento')}
-        {renderSafetyEscapeBar()}
+    const hasVisualP3 = activeSos.p3.options.some((o) => Boolean(o.avatarImage));
 
-        <div className="p-4 space-y-4">
+    if (hasVisualP3) {
+      return (
+        <div
+          ref={scrollRef}
+          className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+        >
+          {renderWaveHeader({ pillText: activeSos.title, stepperDone: 2 })}
+
+          <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-4 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)] space-y-4">
+            {/* Banner superior Situación */}
+            {activeRoute && (
+              <div
+                style={{
+                  backgroundColor: activeSos.theme.cardBg,
+                  borderColor: activeSos.theme.cardBorder
+                }}
+                className="rounded-[22px] border p-3 flex items-center gap-3"
+              >
+                <div className="w-[86px] h-[60px] rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                  <img
+                    src={activeRoute.heroImage || activeSos.image}
+                    alt={activeSos.title}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+                <div
+                  style={{ borderColor: activeSos.theme.cardBorder }}
+                  className="border-l pl-3 min-w-0"
+                >
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#CFF4EE] text-[#0F2942] text-[11px] font-extrabold mb-1">
+                    Situación:
+                  </span>
+                  <div className="text-[15.5px] font-extrabold text-[#0F2942] leading-tight">
+                    {activeRoute.situationHeadline || activeRoute.title}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div className="text-center px-1">
+              <h1 className="text-[22px] font-extrabold text-[#0F2942] leading-tight">
+                {activeSos.p3.question}
+              </h1>
+              {activeSos.p3.subtitle && (
+                <p className="text-[13px] text-slate-600 mt-1">{activeSos.p3.subtitle}</p>
+              )}
+            </div>
+
+            {/* 4 tarjetas pastel horizontales con avatar circular (fiel a image4.png) */}
+            <div className="space-y-2.5">
+              {activeSos.p3.options.map((opt) => {
+                const isSelected = p3Selection === opt.code;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => setP3Selection(opt.code)}
+                    style={{
+                      backgroundColor: opt.cardBg || '#F8FAFC',
+                      borderColor: isSelected ? '#00A896' : opt.cardBorder || '#E2E8F0'
+                    }}
+                    className={`w-full flex items-center gap-3 p-3 rounded-[20px] border-2 text-left transition-all cursor-pointer ${
+                      isSelected ? 'shadow-md ring-2 ring-[#00A896]/20' : 'hover:shadow-sm'
+                    }`}
+                  >
+                    {/* Radio circular */}
+                    <span
+                      className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                        isSelected
+                          ? 'bg-[#00A896] border-[#00A896] text-white'
+                          : 'bg-white border-[#1E4E79]'
+                      }`}
+                    >
+                      {isSelected && <Check className="w-3.5 h-3.5" strokeWidth={3.2} />}
+                    </span>
+
+                    {/* Avatar circular ilustrado o alerta de extravío */}
+                    {opt.avatarImage ? (
+                      <div className="w-12 h-12 rounded-full overflow-hidden shrink-0 flex items-center justify-center">
+                        <img
+                          src={opt.avatarImage}
+                          alt={opt.label}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : opt.avatarBadge === 'missing' ? (
+                      <div className="w-12 h-12 rounded-full bg-red-600 text-white shrink-0 flex items-center justify-center shadow-sm">
+                        <Search className="w-6 h-6" strokeWidth={2.5} />
+                      </div>
+                    ) : null}
+
+                    <span className="text-[15.5px] font-extrabold text-[#0F2942] leading-snug">
+                      {opt.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              disabled={!p3Selection}
+              onClick={handleConfirmP3}
+              className={`w-full py-3.5 rounded-full font-extrabold text-[16px] flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                p3Selection
+                  ? 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md shadow-teal-600/20'
+                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+              }`}
+            >
+              <span>Continuar</span>
+              <ChevronRight className="w-5 h-5" strokeWidth={2.8} />
+            </button>
+
+            {renderSafetyEscapeBar()}
+          </div>
+        </div>
+      );
+    }
+
+    // P3 estándar para SOS-02..06
+    return (
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-[#F8FAFC] pb-8"
+      >
+        {renderWaveHeader({ pillText: activeSos.title, stepperDone: 2 })}
+
+        <div className="flex-1 bg-[#F8FAFC] rounded-t-[28px] p-4 space-y-4">
+          {renderSafetyEscapeBar()}
+
           <div className="bg-white rounded-[24px] border border-slate-200/80 p-5 shadow-sm">
             <span className="inline-block px-2.5 py-1 rounded-full bg-teal-50 text-teal-800 text-[11px] font-extrabold uppercase tracking-wide mb-2.5">
               Seguimiento opcional
@@ -1280,7 +1691,7 @@ const SosFlowScreen = ({ onBack }) => {
               type="button"
               disabled={!p3Selection}
               onClick={handleConfirmP3}
-              className={`mt-5 w-full py-3.5 rounded-2xl font-extrabold text-[15px] transition-all cursor-pointer ${
+              className={`mt-5 w-full py-3.5 rounded-full font-extrabold text-[15px] transition-all cursor-pointer ${
                 p3Selection
                   ? 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md shadow-teal-600/20'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -1295,7 +1706,7 @@ const SosFlowScreen = ({ onBack }) => {
   }
 
   // =========================================================================
-  // RENDER · P3_RESULT: PANTALLAS DE SALIDA (A / B / C / D)
+  // RENDER · P3_RESULT: PANTALLAS DE SALIDA (Fiel a image5.png – image8.png)
   // =========================================================================
   if (stage === 'P3_RESULT' && activeSos && p3Result) {
     const isEscalate = p3Result.action === 'P3_RECHECK_P1';
@@ -1303,180 +1714,220 @@ const SosFlowScreen = ({ onBack }) => {
     const isTeach = p3Result.action === 'P3_TEACH';
     const isStay = p3Result.action === 'P3_STAY';
     const isClose = p3Result.action === 'P3_CLOSE_OPTIONAL_ABC';
+    const opt = p3Result.option;
+
+    const mainCardBg =
+      opt?.cardBg ||
+      (isTeach
+        ? '#EDF8F5'
+        : isStay
+          ? '#FEF7EA'
+          : isEscalate || isProtect
+            ? '#FBEAF0'
+            : '#EEE9FD');
+
+    const rememberText =
+      (isTeach && activeRoute?.p3ARemember) || opt?.rememberAfter || null;
 
     return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar(p3Result.option?.title || 'Seguimiento')}
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+      >
+        {renderWaveHeader({ pillText: activeSos.title, stepperDone: 3 })}
 
-        <div className="p-4 space-y-4">
-          <div
-            className={`bg-white rounded-[24px] border-2 p-5 shadow-sm space-y-4 ${
-              isEscalate || isProtect
-                ? 'border-amber-300'
-                : isTeach || isClose
-                  ? 'border-teal-200'
-                  : 'border-sky-200'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  isEscalate || isProtect
-                    ? 'bg-amber-100 text-amber-700'
-                    : 'bg-teal-50 text-[#00A896]'
-                }`}
-              >
-                {isEscalate || isProtect ? (
-                  <AlertTriangle className="w-5 h-5" />
-                ) : (
-                  <HeartHandshake className="w-5 h-5" />
-                )}
-              </div>
-              <h2 className="text-[19px] font-extrabold text-[#0F2942] leading-tight">
-                {p3Result.option?.title}
-              </h2>
+        <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-4 pb-6 shadow-[0_-4px_20px_rgba(15,41,66,0.04)] space-y-4">
+          {/* Pill de situación identificada */}
+          {activeRoute && (
+            <div
+              style={{
+                backgroundColor: activeSos.theme.cardBg,
+                borderColor: activeSos.theme.cardBorder
+              }}
+              className="rounded-2xl border px-4 py-2.5 text-[13px] font-bold text-[#0F2942]"
+            >
+              Situación: {activeRoute.situationHeadline || activeRoute.title}
             </div>
+          )}
 
+          {/* Etiqueta de respuesta y titular (fiel a image5..8.png) */}
+          <div className="px-1">
+            <div className="text-[12.5px] font-black uppercase tracking-wider text-[#00A896]">
+              {opt?.stepTag || `${opt?.code || 'P3'} · SEGUIMIENTO`}
+            </div>
+            <h2 className="text-[23px] font-extrabold text-[#0F2942] leading-tight mt-1">
+              {opt?.title}
+            </h2>
+          </div>
+
+          {/* Tarjeta 1: QUÉ HACER AHORA (pastel según opción) */}
+          <div
+            style={{ backgroundColor: mainCardBg }}
+            className="rounded-[22px] p-4.5 border border-black/5 space-y-1.5"
+          >
+            <div className="text-[12px] font-black uppercase tracking-wider text-[#0F2942]">
+              Qué hacer ahora
+            </div>
             <p className="text-[14.5px] font-medium text-[#0F2942] leading-relaxed">
               {p3Result.message}
             </p>
-
             {p3Result.extraGuidance && (
-              <p className="text-[13.5px] text-slate-700 leading-snug bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p className="text-[13.5px] text-[#0F2942]/90 pt-1 leading-snug">
                 {p3Result.extraGuidance}
               </p>
             )}
+          </div>
 
-            {/* Habilidad posterior vinculada a la ruta elegida (P3=A) */}
-            {isTeach && p3Result.skillToTeach && (
-              <div className="rounded-2xl bg-[#F5F3FF] border border-violet-200 p-4 space-y-1.5">
-                <div className="text-xs font-black uppercase tracking-wider text-violet-800 flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" />
-                  Habilidad para practicar después ({activeRoute?.title})
+          {/* Tarjeta 2: DESPUÉS / RECUERDA (celeste pastel fiel a image5..8.png) */}
+          {rememberText && (
+            <div className="rounded-[22px] bg-[#EBF5FF] border border-[#D4E9FD] p-4 space-y-1.5">
+              <div className="text-[12px] font-black uppercase tracking-wider text-[#0F2942]">
+                Después / Recuerda
+              </div>
+              <p className="text-[13.5px] text-[#0F2942]/90 leading-relaxed">{rememberText}</p>
+            </div>
+          )}
+
+          {/* Tarjeta interactiva revelable de habilidad en P3-A */}
+          {isTeach && p3Result.skillToTeach && (showTeachSkillDetail || !opt?.primaryCtaLabel) && (
+            <div className="rounded-[22px] bg-[#EFEAFE] border-2 border-[#CBB9F6] p-4 flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-white flex items-center justify-center shrink-0 text-[#7C3AED]">
+                <Target className="w-6 h-6" strokeWidth={2.2} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[12px] font-black uppercase tracking-wider text-[#5B21B6]">
+                  Habilidad para enseñar después ({activeRoute?.title})
                 </div>
-                <p className="text-[13.5px] font-semibold text-[#0F2942] leading-snug">
+                <p className="text-[13.5px] font-semibold text-[#0F2942] leading-snug mt-1">
                   {p3Result.skillToTeach}
                 </p>
               </div>
+            </div>
+          )}
+
+          {/* Acciones según destino determinista */}
+          <div className="space-y-2.5 pt-1">
+            {isEscalate && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleReopenP1(
+                    'Comprueba primero su seguridad antes de retomar cualquier orientación.'
+                  )
+                }
+                className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15.5px] shadow-md cursor-pointer"
+              >
+                {opt?.primaryCtaLabel || 'Comprobar seguridad'}
+              </button>
             )}
 
-            {/* Nota de aislamiento en cierre */}
-            {(isClose || (isTeach && p3Result.allowPostCloseAbc)) && (
-              <p className="text-xs text-slate-500 leading-snug">
-                El registro «Entender qué pasó» es completamente opcional y no afecta el progreso de
-                las diez habilidades.
-              </p>
-            )}
-
-            {/* Botones según destino determinista */}
-            <div className="space-y-2.5 pt-1">
-              {isEscalate && (
+            {isProtect && (
+              <>
                 <button
                   type="button"
-                  onClick={() =>
-                    handleReopenP1(
-                      'Comprueba primero su seguridad antes de retomar cualquier orientación.'
-                    )
-                  }
-                  className="w-full py-3.5 rounded-2xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-[15px] cursor-pointer"
+                  onClick={() => {
+                    setStage('PROTECTION');
+                    scrollToTop();
+                  }}
+                  className="w-full py-3.5 rounded-full bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[15px] cursor-pointer"
                 >
-                  Volver a comprobar seguridad (P1)
+                  Volver a protección inmediata
                 </button>
-              )}
+                <button
+                  type="button"
+                  onClick={() => handleOpenImmediateUrgency('medical')}
+                  className="w-full py-3 rounded-full bg-red-50 border-2 border-red-300 text-red-800 font-extrabold text-[14px] cursor-pointer"
+                >
+                  Necesito ayuda urgente
+                </button>
+              </>
+            )}
 
-              {isProtect && (
-                <>
+            {isStay && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStage('ORIENTATION');
+                    scrollToTop();
+                  }}
+                  className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15.5px] shadow-md cursor-pointer"
+                >
+                  {opt?.primaryCtaLabel || 'Volver a la orientación'}
+                </button>
+                <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => {
-                      setStage('PROTECTION');
-                      scrollToTop();
-                    }}
-                    className="w-full py-3.5 rounded-2xl bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[15px] cursor-pointer"
+                    onClick={() => handleReopenP1()}
+                    className="py-3 rounded-full bg-amber-50 border border-amber-200 text-amber-900 font-bold text-[13px] cursor-pointer"
                   >
-                    Volver a protección inmediata
+                    Revisar seguridad
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenImmediateUrgency('medical')}
-                    className="w-full py-3 rounded-2xl bg-red-50 border-2 border-red-300 text-red-800 font-extrabold text-[14px] cursor-pointer"
-                  >
-                    Necesito ayuda urgente
-                  </button>
-                </>
-              )}
-
-              {isStay && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStage('ORIENTATION');
-                      scrollToTop();
-                    }}
-                    className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] cursor-pointer"
-                  >
-                    Volver a la orientación
-                  </button>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => handleReopenP1()}
-                      className="py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 font-bold text-[13px] cursor-pointer"
-                    >
-                      Revisar seguridad
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onBack}
-                      className="py-3 rounded-2xl bg-slate-100 text-slate-700 font-bold text-[13px] cursor-pointer"
-                    >
-                      Salir
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {isTeach && (
-                <>
                   <button
                     type="button"
                     onClick={onBack}
-                    className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] cursor-pointer"
+                    className="py-3 rounded-full bg-slate-100 text-slate-700 font-bold text-[13px] cursor-pointer"
                   >
-                    Cerrar SOS
+                    Salir
                   </button>
-                  {p3Result.allowPostCloseAbc && (
-                    <button
-                      type="button"
-                      onClick={handleStartAbc}
-                      className="w-full py-3 rounded-2xl bg-white border-2 border-slate-200 hover:border-[#00A896] text-[#0F2942] font-bold text-[13.5px] cursor-pointer"
-                    >
-                      Ya terminó la situación · Entender qué pasó (opcional)
-                    </button>
-                  )}
-                </>
-              )}
+                </div>
+              </>
+            )}
 
-              {isClose && (
-                <>
+            {isTeach && (
+              <>
+                {!showTeachSkillDetail && p3Result.skillToTeach && opt?.primaryCtaLabel ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowTeachSkillDetail(true)}
+                    className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15.5px] shadow-md cursor-pointer"
+                  >
+                    {opt.primaryCtaLabel}
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className={`w-full py-3.5 rounded-full font-extrabold text-[15px] cursor-pointer ${
+                    !showTeachSkillDetail && p3Result.skillToTeach && opt?.primaryCtaLabel
+                      ? 'bg-slate-100 hover:bg-slate-200 text-[#0F2942]'
+                      : 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md'
+                  }`}
+                >
+                  Cerrar SOS
+                </button>
+
+                {p3Result.allowPostCloseAbc && (
                   <button
                     type="button"
                     onClick={handleStartAbc}
-                    className="w-full py-3.5 rounded-2xl bg-[#0F2942] hover:bg-[#173B5E] text-white font-extrabold text-[15px] cursor-pointer"
+                    className="w-full py-3 rounded-full bg-white border-2 border-slate-200 hover:border-[#00A896] text-[#0F2942] font-bold text-[13.5px] cursor-pointer"
                   >
-                    Entender qué pasó (opcional)
+                    Ya terminó la situación · Entender qué pasó (opcional)
                   </button>
-                  <button
-                    type="button"
-                    onClick={onBack}
-                    className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
-                  >
-                    Terminar sin registrar
-                  </button>
-                </>
-              )}
-            </div>
+                )}
+              </>
+            )}
+
+            {isClose && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleStartAbc}
+                  className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15.5px] shadow-md cursor-pointer"
+                >
+                  {opt?.primaryCtaLabel || 'Entender qué pasó · opcional'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-full py-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
+                >
+                  Salir sin registrar
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -1521,53 +1972,66 @@ const SosFlowScreen = ({ onBack }) => {
       Array.isArray(abcAnswers.abc2) &&
       abcAnswers.abc2.includes(currentQ.otherOption);
 
+    const stepPills =
+      totalAbcSteps === 4
+        ? ['Antes', 'Durante', 'Después', 'Lesiones']
+        : ['Antes', 'Durante', 'Después'];
+
     return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar('Entender qué pasó (opcional)')}
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+      >
+        {renderWaveHeader({ pillText: 'Entender qué pasó (opcional)', showExit: true })}
 
-        <div className="p-4 space-y-4">
-          {/* Progreso ABC */}
-          <div className="flex items-center justify-between text-xs font-bold text-slate-500 px-1">
-            <span>
-              Pregunta {abcStepIndex} de {totalAbcSteps}
-            </span>
-            <button
-              type="button"
-              onClick={onBack}
-              className="text-slate-500 hover:text-[#0F2942] underline cursor-pointer"
-            >
-              Ahora no
-            </button>
+        <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-4 pb-6 space-y-4">
+          {/* Indicador visual por etapa ABC */}
+          <div className="flex items-center justify-between gap-1.5">
+            {stepPills.map((label, idx) => {
+              const stepNum = idx + 1;
+              const isCurrent = stepNum === abcStepIndex;
+              const isDone = stepNum < abcStepIndex;
+              return (
+                <div
+                  key={label}
+                  className={`flex-1 py-1.5 px-2 rounded-full text-center text-[11.5px] font-extrabold transition-colors ${
+                    isCurrent
+                      ? 'bg-[#00A896] text-white'
+                      : isDone
+                        ? 'bg-[#DCF5EF] text-[#0F2942]'
+                        : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  {stepNum}. {label}
+                </div>
+              );
+            })}
           </div>
-          <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-[#00A896] transition-all duration-300"
-              style={{ width: `${(abcStepIndex / totalAbcSteps) * 100}%` }}
-            />
-          </div>
 
-          <div className="bg-white rounded-[24px] border border-slate-200/80 p-5 shadow-sm">
-            <span className="inline-block px-2.5 py-1 rounded-full bg-slate-100 text-[#0F2942] text-[11px] font-extrabold uppercase tracking-wide mb-2">
-              {abcStepIndex === 1
-                ? 'Antes'
-                : abcStepIndex === 2
-                  ? 'Durante'
-                  : abcStepIndex === 3
-                    ? 'Después'
-                    : 'Revisión de lesiones'}
-            </span>
-            <h2 className="text-[19px] font-extrabold text-[#0F2942] leading-snug">
-              {currentQ.title}
-            </h2>
-            <p className="text-xs text-slate-500 mt-1">
-              {currentQ.multiple
-                ? currentQ.exclusiveOption
-                  ? `Puedes elegir varias opciones («${currentQ.exclusiveOption}» es excluyente).`
-                  : 'Puedes elegir una o varias opciones.'
-                : 'Elige una sola opción.'}
-            </p>
+          <div className="bg-[#F8FAFC] rounded-[24px] border border-slate-200/80 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h2 className="text-[19px] font-extrabold text-[#0F2942] leading-snug">
+                  {currentQ.title}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {currentQ.multiple
+                    ? currentQ.exclusiveOption
+                      ? `Puedes elegir varias opciones («${currentQ.exclusiveOption}» es excluyente).`
+                      : 'Puedes elegir una o varias opciones.'
+                    : 'Elige una sola opción.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onBack}
+                className="text-xs font-bold text-slate-500 hover:text-[#0F2942] underline shrink-0 cursor-pointer"
+              >
+                Ahora no
+              </button>
+            </div>
 
-            <div className="mt-4 space-y-2.5">
+            <div className="space-y-2.5">
               {currentQ.options.map((opt) => {
                 const isSelected = currentQ.multiple
                   ? Array.isArray(currentValue) && currentValue.includes(opt)
@@ -1603,7 +2067,7 @@ const SosFlowScreen = ({ onBack }) => {
             </div>
 
             {showOtherInput && (
-              <div className="mt-3">
+              <div>
                 <label className="block text-xs font-bold text-slate-600 mb-1">
                   Descripción breve (opcional):
                 </label>
@@ -1615,7 +2079,7 @@ const SosFlowScreen = ({ onBack }) => {
                     setAbcAnswers((prev) => ({ ...prev, abc2Other: e.target.value }))
                   }
                   placeholder="Describe brevemente lo que observaste"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-[#0F2942] focus:outline-none focus:border-[#00A896]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-[#0F2942] focus:outline-none focus:border-[#00A896]"
                 />
               </div>
             )}
@@ -1624,7 +2088,7 @@ const SosFlowScreen = ({ onBack }) => {
               type="button"
               disabled={!hasSelection}
               onClick={handleNextAbcStep}
-              className={`mt-5 w-full py-3.5 rounded-2xl font-extrabold text-[15px] transition-all cursor-pointer ${
+              className={`w-full py-3.5 rounded-full font-extrabold text-[15px] transition-all cursor-pointer ${
                 hasSelection
                   ? 'bg-[#00A896] hover:bg-[#008F80] text-white shadow-md shadow-teal-600/20'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -1643,11 +2107,13 @@ const SosFlowScreen = ({ onBack }) => {
   // =========================================================================
   if (stage === 'ABC_SUMMARY' && abcSummary) {
     return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar('Resumen descriptivo')}
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+      >
+        {renderWaveHeader({ pillText: 'Resumen descriptivo', showExit: true })}
 
-        <div className="p-4 space-y-4">
-          {/* Aviso médico prioritario en SOS-05 si ABC-4 = lesión importante / no estoy seguro */}
+        <div className="flex-1 bg-white rounded-t-[28px] px-4 pt-5 pb-6 space-y-4">
           {abcSummary.hasPriorityMedicalWarning && (
             <div className="rounded-[22px] bg-red-50 border-2 border-red-400 p-4 space-y-2">
               <div className="flex items-center gap-2 text-red-800 font-black text-xs uppercase tracking-wider">
@@ -1660,82 +2126,82 @@ const SosFlowScreen = ({ onBack }) => {
             </div>
           )}
 
-          <div className="bg-white rounded-[24px] border border-slate-200/80 p-5 shadow-sm space-y-4">
-            <h2 className="text-[20px] font-extrabold text-[#0F2942]">Esto fue lo que observaste</h2>
+          <div className="text-center">
+            <h2 className="text-[21px] font-extrabold text-[#0F2942]">Esto fue lo que observaste</h2>
+          </div>
 
-            <div className="space-y-2.5">
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  Antes
-                </div>
-                <div className="text-[14px] font-bold text-[#0F2942] mt-0.5">
-                  {abcSummary.before}
-                </div>
+          <div className="space-y-2.5">
+            <div className="rounded-2xl bg-[#FDECF6] border border-[#F7D2E8] p-3.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#9D174D]">
+                Antes
               </div>
-
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  Durante (tu hijo)
-                </div>
-                <div className="text-[14px] font-bold text-[#0F2942] mt-0.5">
-                  {abcSummary.during}
-                </div>
+              <div className="text-[14.5px] font-bold text-[#0F2942] mt-0.5">
+                {abcSummary.before}
               </div>
-
-              <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-                <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                  Después
-                </div>
-                <div className="text-[14px] font-bold text-[#0F2942] mt-0.5">
-                  {abcSummary.after}
-                </div>
-              </div>
-
-              {abcSummary.injury && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3">
-                  <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
-                    Lesiones
-                  </div>
-                  <div className="text-[14px] font-bold text-[#0F2942] mt-0.5">
-                    {abcSummary.injury}
-                  </div>
-                </div>
-              )}
             </div>
 
-            <div className="rounded-2xl bg-sky-50 border border-sky-200 p-3.5 text-[13px] text-[#0F2942] leading-relaxed">
-              {abcSummary.disclaimer}
+            <div className="rounded-2xl bg-[#FEF7EA] border border-[#FAE2B8] p-3.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#B45309]">
+                Durante (tu hijo)
+              </div>
+              <div className="text-[14.5px] font-bold text-[#0F2942] mt-0.5">
+                {abcSummary.during}
+              </div>
             </div>
 
-            {abcSummary.repeatedEpisodeNote && (
-              <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 space-y-1.5 text-[12.5px] text-amber-950 leading-snug">
-                <p>
-                  <strong>Si se repite:</strong> {abcSummary.repeatedEpisodeNote}
-                </p>
-                {abcSummary.preventionNote && (
-                  <p>
-                    <strong>Prevención:</strong> {abcSummary.preventionNote}
-                  </p>
-                )}
+            <div className="rounded-2xl bg-[#EBF5FF] border border-[#CCE5FC] p-3.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-[#1D4ED8]">
+                Después
+              </div>
+              <div className="text-[14.5px] font-bold text-[#0F2942] mt-0.5">
+                {abcSummary.after}
+              </div>
+            </div>
+
+            {abcSummary.injury && (
+              <div className="rounded-2xl bg-[#EEF8F2] border border-[#CDECD9] p-3.5">
+                <div className="text-[11px] font-black uppercase tracking-wider text-[#047857]">
+                  Lesiones
+                </div>
+                <div className="text-[14.5px] font-bold text-[#0F2942] mt-0.5">
+                  {abcSummary.injury}
+                </div>
               </div>
             )}
+          </div>
 
-            <div className="space-y-2.5 pt-1">
-              <button
-                type="button"
-                onClick={handleSaveAbcObservation}
-                className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] shadow-md shadow-teal-600/20 cursor-pointer"
-              >
-                Guardar observación
-              </button>
-              <button
-                type="button"
-                onClick={onBack}
-                className="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
-              >
-                Terminar sin guardar
-              </button>
+          <div className="rounded-2xl bg-[#EFEAFE] border border-[#DDD4FB] p-3.5 text-[13px] text-[#0F2942] leading-relaxed">
+            {abcSummary.disclaimer}
+          </div>
+
+          {abcSummary.repeatedEpisodeNote && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3.5 space-y-1.5 text-[12.5px] text-amber-950 leading-snug">
+              <p>
+                <strong>Si se repite:</strong> {abcSummary.repeatedEpisodeNote}
+              </p>
+              {abcSummary.preventionNote && (
+                <p>
+                  <strong>Prevención:</strong> {abcSummary.preventionNote}
+                </p>
+              )}
             </div>
+          )}
+
+          <div className="space-y-2.5 pt-1">
+            <button
+              type="button"
+              onClick={handleSaveAbcObservation}
+              className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15.5px] shadow-md shadow-teal-600/20 cursor-pointer"
+            >
+              Guardar observación
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="w-full py-3 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[14px] cursor-pointer"
+            >
+              Terminar sin guardar
+            </button>
           </div>
         </div>
       </div>
@@ -1747,17 +2213,21 @@ const SosFlowScreen = ({ onBack }) => {
   // =========================================================================
   if (stage === 'ABC_SAVED') {
     return (
-      <div ref={scrollRef} className="flex flex-col min-h-full bg-[#F8FAFC] pb-8">
-        {renderTopBar('Observación guardada')}
-        <div className="p-4 flex-1 flex flex-col justify-center">
-          <div className="bg-white rounded-[24px] border border-teal-200 p-6 text-center shadow-sm space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-full bg-teal-50 text-[#00A896] flex items-center justify-center">
+      <div
+        ref={scrollRef}
+        className="flex flex-col min-h-full bg-gradient-to-b from-[#DFEFFD] to-white pb-8"
+      >
+        {renderWaveHeader({ pillText: 'Observación guardada', showExit: true })}
+
+        <div className="flex-1 bg-white rounded-t-[28px] p-5 flex flex-col justify-center">
+          <div className="bg-[#EEF8F2] rounded-[24px] border border-[#CDECD9] p-6 text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-full bg-white text-[#00A896] flex items-center justify-center shadow-sm">
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h2 className="text-[20px] font-extrabold text-[#0F2942]">
               Tu observación quedó registrada
             </h2>
-            <p className="text-[14px] text-slate-600 leading-relaxed">
+            <p className="text-[14px] text-slate-700 leading-relaxed">
               Puedes consultarla después desde el menú SOS. Esta nota es independiente y no modifica
               tu avance en las diez habilidades.
             </p>
@@ -1765,7 +2235,7 @@ const SosFlowScreen = ({ onBack }) => {
               <button
                 type="button"
                 onClick={onBack}
-                className="w-full py-3.5 rounded-2xl bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] cursor-pointer"
+                className="w-full py-3.5 rounded-full bg-[#00A896] hover:bg-[#008F80] text-white font-extrabold text-[15px] shadow-md cursor-pointer"
               >
                 Cerrar SOS
               </button>
@@ -1775,7 +2245,7 @@ const SosFlowScreen = ({ onBack }) => {
                   setStage('HISTORY');
                   scrollToTop();
                 }}
-                className="w-full py-3 rounded-2xl bg-white border border-slate-200 text-[#0F2942] font-bold text-[13.5px] cursor-pointer"
+                className="w-full py-3 rounded-full bg-white border border-slate-200 text-[#0F2942] font-bold text-[13.5px] cursor-pointer"
               >
                 Ver mis observaciones
               </button>
@@ -1786,13 +2256,12 @@ const SosFlowScreen = ({ onBack }) => {
     );
   }
 
-  // Respaldo seguro
   return (
     <div className="p-6 text-center">
       <button
         type="button"
         onClick={resetToMenu}
-        className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#0F2942] text-white font-bold text-sm cursor-pointer"
+        className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#0F2942] text-white font-bold text-sm cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         Volver al menú SOS
